@@ -4,11 +4,13 @@ mod effects;
 mod framebuffer;
 mod input;
 mod scene;
+mod scenes;
 mod sequencer;
 mod transition;
 mod ui;
 
 use std::io;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use crossterm::cursor::Show;
@@ -20,96 +22,116 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 
 use app::{App, Mode};
-use effects::aurora::Aurora;
-use effects::boingball::BoingBall;
-use effects::boids::Boids;
-use effects::cellular::CellularAutomata;
-use effects::copperflag::CopperFlag;
-use effects::filledvector::FilledVector;
-use effects::fluidsim::FluidSim;
-use effects::fractalzoom::FractalZoom;
-use effects::lightning::Lightning;
-use effects::morph::Morph;
-use effects::oscilloscope::Oscilloscope;
-use effects::reaction::ReactionDiffusion;
-use effects::sinescroller::SineScroller;
-use effects::snowfall::Snowfall;
-use effects::spirograph::Spirograph;
-use effects::truchet::Truchet;
-use effects::wolfenstein::Wolfenstein;
-use effects::clothsim::ClothSim;
-use effects::cubefield::CubeField;
-use effects::dottunnel::DotTunnel;
-use effects::flowfield::FlowField;
-use effects::interference::Interference;
-use effects::kefrensbars::KefrensBars;
-use effects::lavalamp::LavaLamp;
-use effects::lsystem::LSystem;
-use effects::neon::Neon;
-use effects::parallax::Parallax;
-use effects::pendulum::PendulumWave;
-use effects::pixelsort::PixelSort;
-use effects::rain::Rain;
-use effects::sierpinski::Sierpinski;
-use effects::terrain::Terrain;
-use effects::bumpmapping::BumpMapping;
-use effects::copperbars::CopperBars;
-use effects::dotsphere::DotSphere;
-use effects::fire::Fire;
-use effects::fireworks::Fireworks;
-use effects::fountain::Fountain;
-use effects::galaxy::Galaxy;
-use effects::gameoflife::GameOfLife;
-use effects::glenz::Glenz;
-use effects::kaleidoscope::Kaleidoscope;
-use effects::julia::Julia;
-use effects::lens::Lens;
-use effects::lissajous::Lissajous3D;
-use effects::matrix::Matrix;
-use effects::metaballs::Metaballs;
-use effects::moire::Moire;
-use effects::plasma::Plasma;
-use effects::rasterbars::RasterBars;
-use effects::raymarcher::Raymarcher;
-use effects::shadebobs::Shadebobs;
-use effects::rotozoom::Rotozoom;
-use effects::scroller::Scroller;
-use effects::starfield::Starfield;
-use effects::torusknot::TorusKnot;
-use effects::tunnel::Tunnel;
-use effects::twister::Twister;
-use effects::voronoi::Voronoi;
-use effects::voxel::VoxelLandscape;
-use effects::water::Water;
-use effects::wireframe::Wireframe;
-use effects::phong::Phong;
-use effects::chrome::Chrome;
-use effects::attractor::Attractor;
-use effects::apollonian::Apollonian;
-use effects::wobbler::Wobbler;
-use effects::kleinbottle::KleinBottle;
 use framebuffer::HalfBlockWidget;
-use ui::HudWidget;
 use scene::Scene;
+use scenes::{build_scenes, find_scene};
 use sequencer::Sequencer;
-use transition::TransitionKind;
+use ui::HudWidget;
 
-fn main() -> io::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
-    let interactive = args.iter().any(|a| a == "-i" || a == "--interactive");
+const USAGE: &str = "\
+A love letter to the demoscene, running entirely in your terminal.
 
-    let seed = args
-        .iter()
-        .position(|a| a == "--seed")
-        .and_then(|i| args.get(i + 1))
-        .and_then(|s| s.parse::<u64>().ok());
+Usage: termdemo [OPTIONS]
 
-    let seed = seed.unwrap_or_else(|| {
+Options:
+  -i, --interactive       Start in interactive mode (HUD and parameter panel)
+  -e, --effect <NAME|N>   Start on one effect and hold it; takes a name, part
+                          of a name, or its number in the running order
+  -l, --list              List all effects and exit
+      --seed <N>          Seed for the per-effect randomisation
+  -h, --help              Print this help
+  -V, --version           Print the version
+
+Keys: q quit, Space pause, n/p next/previous, PgUp/PgDn skip 10, Home/End
+first/last, f hold, Tab mode, h HUD, [ ] select parameter, Up/Down adjust.";
+
+/// What the command line asked for.
+struct Options {
+    interactive: bool,
+    seed: Option<u64>,
+    start: Option<usize>,
+}
+
+enum Command {
+    Run(Options),
+    /// Print this text and exit successfully.
+    Print(String),
+}
+
+fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
+    let mut opts = Options {
+        interactive: false,
+        seed: None,
+        start: None,
+    };
+
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(Command::Print(USAGE.to_string())),
+            "-V" | "--version" => {
+                return Ok(Command::Print(format!(
+                    "termdemo {}",
+                    env!("CARGO_PKG_VERSION")
+                )))
+            }
+            "-l" | "--list" => {
+                let list: Vec<String> = scenes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| format!("{:3}  {}", i + 1, s.effect.name()))
+                    .collect();
+                return Ok(Command::Print(list.join("\n")));
+            }
+            "-i" | "--interactive" => opts.interactive = true,
+            "--seed" => {
+                let value = it.next().ok_or("--seed needs a value")?;
+                opts.seed = Some(value.parse::<u64>().map_err(|_| {
+                    format!("--seed must be a non-negative integer, got '{}'", value)
+                })?);
+            }
+            "-e" | "--effect" => {
+                let value = it.next().ok_or("--effect needs a name or number")?;
+                opts.start = Some(find_scene(scenes, value)?);
+            }
+            other => return Err(format!("unknown option '{}'", other)),
+        }
+    }
+    Ok(Command::Run(opts))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let scenes = build_scenes();
+
+    let opts = match parse_args(&args, &scenes) {
+        Ok(Command::Run(opts)) => opts,
+        Ok(Command::Print(text)) => {
+            println!("{}", text);
+            return ExitCode::SUCCESS;
+        }
+        Err(msg) => {
+            eprintln!("termdemo: {}\nTry 'termdemo --help'.", msg);
+            return ExitCode::from(2);
+        }
+    };
+
+    let seed = opts.seed.unwrap_or_else(|| {
         let s: u64 = rand::random();
         eprintln!("termdemo: seed {}", s);
         s
     });
 
+    match run_in_terminal(scenes, &opts, seed) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("termdemo: {}", err);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_in_terminal(scenes: Vec<Scene>, opts: &Options, seed: u64) -> io::Result<()> {
     // Restore the terminal before printing a panic, otherwise the message is
     // lost on the alternate screen and the shell is left in raw mode.
     let default_hook = std::panic::take_hook();
@@ -126,7 +148,7 @@ fn main() -> io::Result<()> {
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
 
-    let result = run(&mut terminal, interactive, seed);
+    let result = run(&mut terminal, scenes, opts, seed);
 
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
@@ -135,234 +157,24 @@ fn main() -> io::Result<()> {
     result
 }
 
-fn build_scenes() -> Vec<Scene> {
-    vec![
-        // ACT 1 — Classic Patterns
-        Scene::new(Box::new(Plasma::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Moire::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Kaleidoscope::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Shadebobs::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CopperBars::new()))
-            .with_duration(10.0)
-            .with_transition(TransitionKind::WipeDown, 1.5),
-        Scene::new(Box::new(RasterBars::new()))
-            .with_duration(10.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CopperFlag::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(KefrensBars::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Truchet::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Interference::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        // ACT 2 — Heat & Motion
-        Scene::new(Box::new(Fire::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::WipeDown, 1.5),
-        Scene::new(Box::new(Twister::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Tunnel::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(DotTunnel::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Rotozoom::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Lightning::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(LavaLamp::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        // ACT 3 — 3D Geometry
-        Scene::new(Box::new(Starfield::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Galaxy::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(DotSphere::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(BoingBall::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(FilledVector::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Morph::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Glenz::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Lissajous3D::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(TorusKnot::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Wireframe::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Phong::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Chrome::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(KleinBottle::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CubeField::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Wolfenstein::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Raymarcher::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Terrain::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(VoxelLandscape::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        // ACT 4 — Fractals
-        Scene::new(Box::new(Julia::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(FractalZoom::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Sierpinski::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Apollonian::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Attractor::new()))
-            .with_duration(16.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        // ACT 5 — Simulations
-        Scene::new(Box::new(Metaballs::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Voronoi::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(ReactionDiffusion::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(FluidSim::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(ClothSim::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Water::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Fountain::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Boids::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CellularAutomata::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(GameOfLife::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        // ACT 6 — Natural / Atmospheric
-        Scene::new(Box::new(Aurora::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 2.0),
-        Scene::new(Box::new(Rain::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Snowfall::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Parallax::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(LSystem::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Neon::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        // ACT 7 — Retro / Text
-        Scene::new(Box::new(Lens::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(BumpMapping::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(SineScroller::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Oscilloscope::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(PendulumWave::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Spirograph::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(FlowField::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(PixelSort::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Matrix::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 2.0),
-        Scene::new(Box::new(Wobbler::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        // FINALE
-        Scene::new(Box::new(Fireworks::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 2.0),
-        Scene::new(Box::new(Scroller::new(
-            "68 EFFECTS IN YOUR TERMINAL *** TERMDEMO *** GREETS TO ALL DEMOSCENERS!   ",
-        )))
-            .with_duration(16.0)
-            .with_transition(TransitionKind::WipeLeft, 2.0),
-    ]
-}
-
-fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, interactive: bool, seed: u64) -> io::Result<()> {
-    let mode = if interactive {
+fn run(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    scenes: Vec<Scene>,
+    opts: &Options,
+    seed: u64,
+) -> io::Result<()> {
+    let mode = if opts.interactive {
         Mode::Interactive
     } else {
         Mode::AutoPlay
     };
 
-    let scenes = build_scenes();
-    let seq = Sequencer::new(scenes, mode == Mode::AutoPlay, seed);
+    let mut seq = Sequencer::new(scenes, mode == Mode::AutoPlay, seed);
+    if let Some(index) = opts.start {
+        // An explicitly requested effect stays up until the user moves on.
+        seq.current = index;
+        seq.held = true;
+    }
     let mut app = App::new(seq, mode);
 
     let size = terminal.size()?;

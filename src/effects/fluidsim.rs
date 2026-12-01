@@ -151,6 +151,9 @@ fn project(gw: usize, gh: usize, u: &mut [f64], v: &mut [f64], p: &mut [f64], di
     set_bnd(gw, gh, 2, v);
 }
 
+/// Fraction of density kept each step.
+const DENSITY_DECAY: f64 = 0.985;
+
 impl FluidSim {
     pub fn new() -> Self {
         Self {
@@ -234,9 +237,9 @@ impl FluidSim {
         // Clear prev
         self.dens_prev.iter_mut().for_each(|v| *v = 0.0);
 
-        // Light decay
+        // Decay, so continuous injection settles instead of filling the grid
         for d in self.density.iter_mut() {
-            *d *= 0.99;
+            *d *= DENSITY_DECAY;
         }
     }
 
@@ -378,7 +381,9 @@ impl Effect for FluidSim {
                         + fx * self.density[gy1 * gw + gx1]);
 
                 let idx = (y * w + x) as usize;
-                pixels[idx] = Self::heat_color(d * color_scale);
+                // Exponential tone curve: dense cores approach white without
+                // clipping, thin wisps stay visible.
+                pixels[idx] = Self::heat_color(1.0 - (-d.max(0.0) * color_scale * 1.6).exp());
             }
         }
     }

@@ -1,8 +1,13 @@
 use crate::effect::{Effect, ParamDesc};
 use rand::rngs::StdRng;
-use rand::Rng;
+use rand::{Rng, SeedableRng};
 
 const NUM_PARTICLES: usize = 3000;
+/// Particle lifetime range in frames.
+const MIN_LIFE: u32 = 40;
+const MAX_LIFE: u32 = 160;
+/// Fraction of a particle's colour added to the trail each frame.
+const DEPOSIT: f64 = 0.3;
 
 pub struct FlowField {
     width: u32,
@@ -10,6 +15,9 @@ pub struct FlowField {
     speed: f64,
     trail_fade: f64,
     particles: Vec<(f64, f64)>,
+    /// Frames left before each particle is respawned somewhere new.
+    life: Vec<u32>,
+    rng: StdRng,
     trail: Vec<(f64, f64, f64)>,
 }
 
@@ -21,6 +29,8 @@ impl FlowField {
             speed: 1.0,
             trail_fade: 0.03,
             particles: Vec::new(),
+            life: Vec::new(),
+            rng: StdRng::seed_from_u64(0),
             trail: Vec::new(),
         }
     }
@@ -70,16 +80,24 @@ impl Effect for FlowField {
         let size = (width * height) as usize;
         self.trail = vec![(0.0, 0.0, 0.0); size];
         self.particles.clear();
+        self.life.clear();
     }
 
     fn randomize_init(&mut self, rng: &mut StdRng) {
         self.particles.clear();
+        self.life.clear();
+        self.rng = StdRng::seed_from_u64(rng.gen());
         let wf = self.width as f64;
         let hf = self.height as f64;
+        if wf < 1.0 || hf < 1.0 {
+            return;
+        }
         for _ in 0..NUM_PARTICLES {
             let px = rng.gen_range(0.0..wf);
             let py = rng.gen_range(0.0..hf);
             self.particles.push((px, py));
+            // Stagger the first respawns so they do not all happen at once.
+            self.life.push(rng.gen_range(1..MAX_LIFE));
         }
     }
 
@@ -102,7 +120,16 @@ impl Effect for FlowField {
 
         // Update particles
         let step = 1.5 * self.speed;
-        for particle in self.particles.iter_mut() {
+        for (particle, life) in self.particles.iter_mut().zip(self.life.iter_mut()) {
+            // The field has sinks that every particle eventually spirals
+            // into, leaving the screen empty; a finite lifetime keeps the
+            // whole field populated.
+            *life = life.saturating_sub(1);
+            if *life == 0 {
+                *particle = (self.rng.gen_range(0.0..wf), self.rng.gen_range(0.0..hf));
+                *life = self.rng.gen_range(MIN_LIFE..MAX_LIFE);
+            }
+
             let angle = Self::noise(particle.0, particle.1, t) * std::f64::consts::TAU;
             particle.0 += angle.cos() * step;
             particle.1 += angle.sin() * step;
@@ -131,9 +158,9 @@ impl Effect for FlowField {
                 let (r, g, b) = Self::hsv_to_rgb(hue, 0.9, 1.0);
                 let trail = &mut self.trail[idx];
                 // Additive blending, capped
-                trail.0 = (trail.0 + r as f64 * 0.4).min(255.0);
-                trail.1 = (trail.1 + g as f64 * 0.4).min(255.0);
-                trail.2 = (trail.2 + b as f64 * 0.4).min(255.0);
+                trail.0 = (trail.0 + r as f64 * DEPOSIT).min(255.0);
+                trail.1 = (trail.1 + g as f64 * DEPOSIT).min(255.0);
+                trail.2 = (trail.2 + b as f64 * DEPOSIT).min(255.0);
             }
         }
 

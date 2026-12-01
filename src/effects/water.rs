@@ -2,6 +2,11 @@ use crate::effect::{Effect, ParamDesc};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+/// Radius of a raindrop's impact disc, in pixels.
+const DROP_RADIUS: i32 = 2;
+/// How strongly surface slope maps to brightness.
+const SLOPE_GAIN: f64 = 0.05;
+
 pub struct Water {
     width: u32,
     height: u32,
@@ -18,7 +23,7 @@ impl Water {
         Self {
             width: 0,
             height: 0,
-            damping: 0.97,
+            damping: 0.985,
             drop_freq: 3.0,
             buf_current: Vec::new(),
             buf_previous: Vec::new(),
@@ -57,14 +62,25 @@ impl Effect for Water {
         self.drop_accum += dt * self.drop_freq;
         while self.drop_accum >= 1.0 {
             self.drop_accum -= 1.0;
-            // Drops land at least 2 px from every edge; skip if there is no room.
-            if w < 5 || h < 5 {
+            // A drop is a small disc, kept clear of the edges; skip if there
+            // is no room. (A single-pixel impulse spreads too thin to see.)
+            let margin = DROP_RADIUS as usize + 2;
+            if w <= margin * 2 || h <= margin * 2 {
                 continue;
             }
-            let dx = self.rng.gen_range(2..w - 2);
-            let dy = self.rng.gen_range(2..h - 2);
-            let strength = self.rng.gen_range(200.0..500.0);
-            self.buf_current[dy * w + dx] = strength;
+            let cx = self.rng.gen_range(margin..w - margin) as i32;
+            let cy = self.rng.gen_range(margin..h - margin) as i32;
+            let strength = self.rng.gen_range(150.0..320.0);
+            for oy in -DROP_RADIUS..=DROP_RADIUS {
+                for ox in -DROP_RADIUS..=DROP_RADIUS {
+                    let dist = ((ox * ox + oy * oy) as f64).sqrt();
+                    let falloff = 1.0 - dist / (DROP_RADIUS as f64 + 1.0);
+                    if falloff > 0.0 {
+                        let idx = (cy + oy) as usize * w + (cx + ox) as usize;
+                        self.buf_current[idx] -= strength * falloff;
+                    }
+                }
+            }
         }
 
         // Wave equation: new = avg_4_neighbors(current)*2 - previous, then * damping
@@ -87,29 +103,27 @@ impl Effect for Water {
         std::mem::swap(&mut self.buf_previous, &mut self.buf_current);
         self.buf_current = new_buf;
 
-        // Render
+        // Render: shade by surface slope, as if lit from the upper left.
+        // The eye reads slope far more readily than raw height.
         for y in 0..h {
             for x in 0..w {
                 let idx = y * w + x;
-                let wave = self.buf_current[idx];
-
-                // Base water color
-                let depth = 0.3 + (wave * 0.002).clamp(-0.2, 0.3);
-                let r = (20.0 + wave.abs() * 0.1).clamp(0.0, 80.0) as u8;
-                let g = (40.0 + wave * 0.2 + depth * 100.0).clamp(0.0, 180.0) as u8;
-                let b = (120.0 + depth * 200.0 + wave * 0.3).clamp(0.0, 255.0) as u8;
-
-                // Caustic highlights on wave peaks
-                let caustic = if wave > 10.0 {
-                    ((wave - 10.0) * 0.5).clamp(0.0, 80.0) as u8
+                let light = if x > 0 && x < w - 1 && y > 0 && y < h - 1 {
+                    let slope_x = self.buf_current[idx + 1] - self.buf_current[idx - 1];
+                    let slope_y = self.buf_current[idx + w] - self.buf_current[idx - w];
+                    ((slope_x + slope_y) * SLOPE_GAIN).clamp(-1.0, 1.0)
                 } else {
-                    0
+                    0.0
                 };
 
+                let tone = 1.0 + light * 0.75;
+                // Specular glint on the steepest lit faces
+                let glint = light.max(0.0).powi(3) * 170.0;
+
                 pixels[idx] = (
-                    r.saturating_add(caustic),
-                    g.saturating_add(caustic),
-                    b.saturating_add(caustic / 2),
+                    (12.0 * tone + glint).clamp(0.0, 255.0) as u8,
+                    (70.0 * tone + glint).clamp(0.0, 255.0) as u8,
+                    (150.0 * tone + glint * 0.6).clamp(0.0, 255.0) as u8,
                 );
             }
         }

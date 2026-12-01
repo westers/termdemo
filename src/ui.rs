@@ -27,7 +27,7 @@ impl<'a> Widget for HudWidget<'a> {
         // Status bar at bottom
         let bar_y = area.y + area.height - 1;
         let status = format!(
-            " Scene {}/{}: {} | Mode: {}{}{} | t={:.1}s ",
+            " Scene {}/{}: {} | Mode: {}{}{} | t={:.1}s | {:.0} fps ({:.1} ms) ",
             seq.current + 1,
             seq.scene_count(),
             seq.current_scene_name(),
@@ -35,6 +35,8 @@ impl<'a> Widget for HudWidget<'a> {
             paused,
             held,
             seq.scene_time,
+            1.0 / self.app.frame_secs.max(1e-6),
+            self.app.render_secs * 1000.0,
         );
 
         let bar_style = Style::default()
@@ -60,7 +62,7 @@ impl<'a> Widget for HudWidget<'a> {
         }
 
         // Controls hint on the right side
-        let hint = "q:quit Space:pause f:hold Tab:mode h:hud [/]:param n/p:scene";
+        let hint = "q:quit Space:pause f:hold Tab:mode h:hud [/]:param n/p:scene PgUp/PgDn:skip";
         let hint_start = (area.x + area.width).saturating_sub(hint.len() as u16 + 1);
         let hint_style = Style::default()
             .fg(Color::Rgb(140, 140, 180))

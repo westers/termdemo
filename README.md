@@ -1,6 +1,8 @@
 # termdemo
 
-A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered at 60fps using Unicode half-block characters for square pixel output. No GPU, no dependencies beyond a terminal emulator.
+A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU, and nothing to install beyond a terminal emulator.
+
+![Sixteen of the effects](docs/screenshot.png)
 
 ## Quick Start
 
@@ -14,10 +16,26 @@ cargo build --release
 # Run in interactive mode (browse effects manually)
 ./target/release/termdemo --interactive
 
+# Start on one effect and hold it (name, part of a name, or number)
+./target/release/termdemo --effect "dot tunnel"
+./target/release/termdemo -i -e 33
+
+# List every effect with its number
+./target/release/termdemo --list
+
 # Or via cargo (-- separates cargo args from program args)
 cargo run --release
 cargo run --release -- --interactive
 ```
+
+| Option | Meaning |
+|--------|---------|
+| `-i`, `--interactive` | Start in interactive mode, with the HUD and parameter panel |
+| `-e`, `--effect <NAME\|N>` | Start on one effect and hold it until you move on |
+| `-l`, `--list` | List all effects and exit |
+| `--seed <N>` | Seed for the per-effect randomisation (the seed in use is printed on exit) |
+| `-h`, `--help` | Show usage |
+| `-V`, `--version` | Show the version |
 
 ## Controls
 
@@ -28,17 +46,21 @@ cargo run --release -- --interactive
 | `Tab` | Toggle autoplay / interactive mode |
 | `n` / `Right` | Next effect |
 | `p` / `Left` | Previous effect |
+| `PgDn` / `PgUp` | Skip 10 effects forward / back |
+| `Home` / `End` | First / last effect |
 | `f` | Hold current scene (prevent auto-advance) |
-| `h` | Toggle HUD overlay |
+| `h` | Toggle HUD overlay (scene, mode, frame rate and effect render time) |
 | `Up` / `Down` | Adjust current effect parameter |
 | `[` / `]` | Select previous / next parameter |
 | `1`-`9` | Jump to effect 1-9 |
 
 ## Requirements
 
-- Rust 1.56+ (2021 edition)
+- Rust 1.74 or newer
 - A terminal with true-color (24-bit) support
 - Recommended: 80x24 minimum, larger terminals look better
+
+Frame rate depends on terminal size and on how fast your terminal emulator draws. The heaviest effects (Raymarcher, Aurora, Fractal Zoom) can drop below 60fps in a very large window; the HUD (`h`) shows the current rate.
 
 ## The Effects
 
@@ -383,6 +405,8 @@ pub trait Effect {
 ```
 
 The pixel buffer is a flat array of RGB tuples rendered to the terminal using Unicode half-block characters (`\u{2580}`), giving each character cell two vertical pixels. Effects are sequenced with crossfade transitions.
+
+The running order lives in `src/scenes.rs`. `cargo test` runs every effect at a range of terminal sizes, down to a few cells, to catch panics, and checks that the effect count quoted in this README matches the code.
 
 ## License
 

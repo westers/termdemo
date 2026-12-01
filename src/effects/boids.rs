@@ -83,9 +83,13 @@ impl Effect for Boids {
 
         // Compute flocking forces
         // For performance, use a simple O(n²) with early distance rejection
-        let visual_range = 40.0;
-        let protected_range = 12.0;
-        let max_speed = 120.0;
+        // Ranges scale with the screen. With fixed ranges the 300 boids had
+        // less room than their protected radius and froze into a lattice.
+        let scale = (wf * hf).sqrt() / 120.0;
+        let visual_range = 16.0 * scale;
+        let protected_range = 3.5 * scale;
+        let max_speed = 70.0 * scale;
+        let min_speed = 30.0 * scale;
         let visual_range_sq = visual_range * visual_range;
         let protected_range_sq = protected_range * protected_range;
 
@@ -130,10 +134,12 @@ impl Effect for Boids {
                     neighbors += 1;
 
                     if dist_sq < protected_range_sq && dist_sq > 0.01 {
-                        // Separation: steer away from very close neighbors
-                        let inv_dist = 1.0 / dist_sq.sqrt();
-                        sep_x -= dx * inv_dist;
-                        sep_y -= dy * inv_dist;
+                        // Separation: steer away from very close neighbors,
+                        // harder the closer they are
+                        let dist = dist_sq.sqrt();
+                        let push = (protected_range - dist) / (protected_range * dist);
+                        sep_x -= dx * push;
+                        sep_y -= dy * push;
                     }
                 }
             }
@@ -157,17 +163,17 @@ impl Effect for Boids {
             }
 
             // Separation
-            boid.vx += sep_x * 4.0;
-            boid.vy += sep_y * 4.0;
+            boid.vx += sep_x * 6.0 * scale;
+            boid.vy += sep_y * 6.0 * scale;
 
             // Gentle attraction to moving point
             let dx = attract_x - boid.x;
             let dy = attract_y - boid.y;
-            boid.vx += dx * 0.003;
-            boid.vy += dy * 0.003;
+            boid.vx += dx * 0.0015;
+            boid.vy += dy * 0.0015;
 
             // Soft boundary steering (push away from edges)
-            let margin = 30.0;
+            let margin = wf.min(hf) * 0.12;
             if boid.x < margin {
                 boid.vx += (margin - boid.x) * 0.3;
             }
@@ -186,6 +192,10 @@ impl Effect for Boids {
             if speed > max_speed {
                 boid.vx = boid.vx / speed * max_speed;
                 boid.vy = boid.vy / speed * max_speed;
+            } else if speed < min_speed && speed > 1e-6 {
+                // Birds do not hover: keep everyone moving
+                boid.vx = boid.vx / speed * min_speed;
+                boid.vy = boid.vy / speed * min_speed;
             }
 
             // Integrate position

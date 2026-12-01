@@ -2,12 +2,22 @@ use crate::effect::{Effect, ParamDesc};
 use std::f64::consts::PI;
 
 const MAP_SIZE: usize = 1024;
+/// World-space height of the tallest possible peak.
+const HEIGHT_SCALE: f64 = 120.0;
+/// Normalised height below which the map is water.
+const WATER_LEVEL: f64 = 0.3;
+/// Fraction of the screen height at which the horizon sits.
+const HORIZON: f64 = 0.36;
+/// How far the camera can see, in map cells.
+const VIEW_DIST: f64 = 520.0;
 
 pub struct VoxelLandscape {
     width: u32,
     height: u32,
     speed: f64,
     cam_height: f64,
+    /// Current camera altitude, eased toward the terrain-following target.
+    cam_z: f64,
     heightmap: Vec<f64>,
     colormap: Vec<(u8, u8, u8)>,
 }
@@ -19,6 +29,7 @@ impl VoxelLandscape {
             height: 0,
             speed: 1.0,
             cam_height: 1.5,
+            cam_z: 0.0,
             heightmap: Vec::new(),
             colormap: Vec::new(),
         }
@@ -29,44 +40,88 @@ impl VoxelLandscape {
         self.heightmap = vec![0.0; size * size];
         self.colormap = vec![(0, 0, 0); size * size];
 
-        // Multi-octave sine-based heightmap
-        for y in 0..size {
-            for x in 0..size {
-                let fx = x as f64 / size as f64;
-                let fy = y as f64 / size as f64;
-
-                let mut h = 0.0;
-                h += (fx * 3.0 * PI).sin() * (fy * 2.0 * PI).cos() * 0.4;
-                h += (fx * 7.0 * PI + 1.0).sin() * (fy * 5.0 * PI + 2.0).cos() * 0.2;
-                h += (fx * 13.0 * PI + 3.0).sin() * (fy * 11.0 * PI + 5.0).cos() * 0.1;
-                h += (fx * 23.0 * PI).cos() * (fy * 19.0 * PI).sin() * 0.05;
-                h = h * 0.5 + 0.5; // normalize to 0–1
-
-                let idx = y * size + x;
-                self.heightmap[idx] = h;
-
-                // Altitude coloring
-                self.colormap[idx] = if h < 0.3 {
-                    // Water
-                    let d = h / 0.3;
-                    ((20.0 * d) as u8, (40.0 + 40.0 * d) as u8, (120.0 + 80.0 * d) as u8)
-                } else if h < 0.5 {
-                    // Grass
-                    let d = (h - 0.3) / 0.2;
-                    ((40.0 + 30.0 * d) as u8, (120.0 + 40.0 * d) as u8, (30.0 + 20.0 * d) as u8)
-                } else if h < 0.75 {
-                    // Rock
-                    let d = (h - 0.5) / 0.25;
-                    let v = 100.0 + 50.0 * d;
-                    (v as u8, (v * 0.9) as u8, (v * 0.8) as u8)
-                } else {
-                    // Snow
-                    let d = (h - 0.75) / 0.25;
-                    let v = (200.0 + 55.0 * d).min(255.0);
-                    (v as u8, v as u8, v as u8)
-                };
+        // Multi-octave sine-based heightmap. Every octave is a product of a
+        // function of x and a function of y, so the trig is tabulated once
+        // per axis instead of being evaluated for all million cells.
+        // (x frequency, x phase, y frequency, y phase, amplitude, swapped)
+        const OCTAVES: [(f64, f64, f64, f64, f64, bool); 4] = [
+            (3.0, 0.0, 2.0, 0.0, 0.4, false),
+            (7.0, 1.0, 5.0, 2.0, 0.2, false),
+            (13.0, 3.0, 11.0, 5.0, 0.1, false),
+            (23.0, 0.0, 19.0, 0.0, 0.05, true),
+        ];
+        let mut x_table = vec![[0.0_f64; 4]; size];
+        let mut y_table = vec![[0.0_f64; 4]; size];
+        for i in 0..size {
+            let f = i as f64 / size as f64;
+            for (o, &(fx, px, fy, py, amp, swapped)) in OCTAVES.iter().enumerate() {
+                let (ax, ay) = (f * fx * PI + px, f * fy * PI + py);
+                // "swapped" octaves use cos(x) * sin(y) instead of sin(x) * cos(y)
+                x_table[i][o] = if swapped { ax.cos() } else { ax.sin() } * amp;
+                y_table[i][o] = if swapped { ay.sin() } else { ay.cos() };
             }
         }
+
+        for y in 0..size {
+            for x in 0..size {
+                let mut h = 0.0;
+                for o in 0..4 {
+                    h += x_table[x][o] * y_table[y][o];
+                }
+                self.heightmap[y * size + x] = h * 0.5 + 0.5; // normalize to 0–1
+            }
+        }
+
+        for y in 0..size {
+            for x in 0..size {
+                let idx = y * size + x;
+                let h = self.heightmap[idx];
+
+                // Altitude coloring
+                let (r, g, b) = if h < WATER_LEVEL {
+                    // Water
+                    let d = h / WATER_LEVEL;
+                    (20.0 * d, 50.0 + 50.0 * d, 130.0 + 80.0 * d)
+                } else if h < 0.5 {
+                    // Grass
+                    let d = (h - WATER_LEVEL) / (0.5 - WATER_LEVEL);
+                    (50.0 + 40.0 * d, 135.0 + 30.0 * d, 40.0 + 20.0 * d)
+                } else if h < 0.72 {
+                    // Rock
+                    let d = (h - 0.5) / 0.22;
+                    let v = 110.0 + 50.0 * d;
+                    (v, v * 0.88, v * 0.75)
+                } else {
+                    // Snow
+                    let d = (h - 0.72) / 0.28;
+                    let v = (215.0 + 40.0 * d).min(255.0);
+                    (v, v, v)
+                };
+
+                // Bake in directional light from the slope so ridges and
+                // valleys read as relief rather than flat colour bands.
+                let shade = if h < WATER_LEVEL {
+                    1.0
+                } else {
+                    let east = self.heightmap[y * size + (x + 2) % size];
+                    let south = self.heightmap[((y + 2) % size) * size + x];
+                    (1.0 + ((h - east) + (h - south)) * 28.0).clamp(0.45, 1.5)
+                };
+
+                self.colormap[idx] = (
+                    (r * shade).min(255.0) as u8,
+                    (g * shade).min(255.0) as u8,
+                    (b * shade).min(255.0) as u8,
+                );
+            }
+        }
+    }
+
+    /// Terrain height in world units at a (wrapping) map position.
+    fn height_at(&self, x: f64, y: f64) -> f64 {
+        let mx = (x as isize).rem_euclid(MAP_SIZE as isize) as usize;
+        let my = (y as isize).rem_euclid(MAP_SIZE as isize) as usize;
+        self.heightmap[my * MAP_SIZE + mx] * HEIGHT_SCALE
     }
 }
 
@@ -78,20 +133,31 @@ impl Effect for VoxelLandscape {
     fn init(&mut self, width: u32, height: u32) {
         self.width = width;
         self.height = height;
-        self.generate_terrain();
+        // The terrain does not depend on the screen size; build it once.
+        if self.heightmap.is_empty() {
+            self.generate_terrain();
+        }
     }
 
-    fn update(&mut self, t: f64, _dt: f64, pixels: &mut [(u8, u8, u8)]) {
+    fn update(&mut self, t: f64, dt: f64, pixels: &mut [(u8, u8, u8)]) {
         let w = self.width as usize;
         let h = self.height as usize;
         if w == 0 || h == 0 || self.heightmap.is_empty() {
             return;
         }
 
-        // Sky color
-        let sky: (u8, u8, u8) = (100, 140, 200);
-        for p in pixels.iter_mut() {
-            *p = sky;
+        // Sky: deeper blue overhead, paling toward the horizon haze
+        let haze: (u8, u8, u8) = (170, 200, 232);
+        let horizon_px = (h as f64 * HORIZON).max(1.0);
+        for (sy, row) in pixels.chunks_mut(w).enumerate() {
+            let k = (sy as f64 / horizon_px).clamp(0.0, 1.0);
+            let k = k * k;
+            let sky = (
+                (60.0 + (haze.0 as f64 - 60.0) * k) as u8,
+                (110.0 + (haze.1 as f64 - 110.0) * k) as u8,
+                (200.0 + (haze.2 as f64 - 200.0) * k) as u8,
+            );
+            row.fill(sky);
         }
 
         let t_scaled = t * self.speed;
@@ -99,11 +165,30 @@ impl Effect for VoxelLandscape {
         // Camera position: moves forward
         let cam_x = (t_scaled * 60.0) % (MAP_SIZE as f64);
         let cam_y = (t_scaled * 30.0 + MAP_SIZE as f64 * 0.3) % (MAP_SIZE as f64);
-        let cam_z = self.cam_height * 120.0 + (t_scaled * 0.5).sin() * 15.0;
         let cam_angle = t_scaled * 0.1;
 
         let cos_a = cam_angle.cos();
         let sin_a = cam_angle.sin();
+
+        // Fly at a set height above the highest ground just ahead, eased so
+        // the camera skims the terrain instead of sitting far above it or
+        // jumping when a ridge appears.
+        let mut ground = self.height_at(cam_x, cam_y);
+        for look in [15.0, 30.0, 50.0] {
+            ground = ground.max(self.height_at(cam_x - sin_a * look, cam_y + cos_a * look));
+        }
+        let wanted_z = ground.max(HEIGHT_SCALE * WATER_LEVEL)
+            + 12.0
+            + self.cam_height * 22.0
+            + (t_scaled * 0.5).sin() * 4.0;
+        if t <= dt || self.cam_z == 0.0 {
+            self.cam_z = wanted_z;
+        } else {
+            self.cam_z += (wanted_z - self.cam_z) * (dt * 2.5).min(1.0);
+        }
+        let cam_z = self.cam_z;
+
+        let projection = h as f64 * 0.9;
 
         // Per screen column: Comanche-style raycasting
         for sx in 0..w {
@@ -117,7 +202,7 @@ impl Effect for VoxelLandscape {
 
             // March forward with increasing step size
             let mut dist = 1.0;
-            let max_dist = 400.0;
+            let max_dist = VIEW_DIST;
 
             while dist < max_dist {
                 let world_x = cam_x + dir_x * dist;
@@ -128,21 +213,23 @@ impl Effect for VoxelLandscape {
                 let my = ((world_y as isize).rem_euclid(MAP_SIZE as isize)) as usize;
                 let map_idx = my * MAP_SIZE + mx;
 
-                let terrain_h = self.heightmap[map_idx] * 120.0;
+                // Water is drawn flat at sea level
+                let terrain_h = self.heightmap[map_idx].max(WATER_LEVEL) * HEIGHT_SCALE;
 
                 // Project to screen: higher terrain or closer = higher on screen
-                let height_on_screen = (cam_z - terrain_h) / dist * (h as f64) * 0.5;
-                let screen_y = (h as f64 * 0.5 + height_on_screen) as usize;
+                let height_on_screen = (cam_z - terrain_h) / dist * projection;
+                let screen_y = (horizon_px + height_on_screen).max(0.0) as usize;
 
                 if screen_y < max_screen_y {
                     // Get terrain color
                     let base_color = self.colormap[map_idx];
 
-                    // Distance fog
+                    // Distance fog, squared so the foreground stays crisp
                     let fog = (dist / max_dist).clamp(0.0, 1.0);
-                    let r = (base_color.0 as f64 * (1.0 - fog) + sky.0 as f64 * fog) as u8;
-                    let g = (base_color.1 as f64 * (1.0 - fog) + sky.1 as f64 * fog) as u8;
-                    let b = (base_color.2 as f64 * (1.0 - fog) + sky.2 as f64 * fog) as u8;
+                    let fog = fog * fog;
+                    let r = (base_color.0 as f64 * (1.0 - fog) + haze.0 as f64 * fog) as u8;
+                    let g = (base_color.1 as f64 * (1.0 - fog) + haze.1 as f64 * fog) as u8;
+                    let b = (base_color.2 as f64 * (1.0 - fog) + haze.2 as f64 * fog) as u8;
 
                     // Draw vertical column from screen_y to max_screen_y
                     for sy in screen_y..max_screen_y {

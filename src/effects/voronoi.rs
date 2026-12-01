@@ -1,6 +1,8 @@
 use crate::effect::{Effect, ParamDesc};
 
 const NUM_SEEDS: usize = 24;
+/// Higher values give a thinner glowing line between cells.
+const EDGE_SHARPNESS: f64 = 9.0;
 
 struct Seed {
     freq_x: f64,
@@ -62,6 +64,9 @@ impl Effect for Voronoi {
         let hf = h as f64;
         let t = t * self.speed;
 
+        // Distance from a seed over which a cell fades to its darkest tone.
+        let cell_falloff = wf.min(hf) * 0.45;
+
         // Compute seed positions in pixel space
         let positions: Vec<(f64, f64)> = self
             .seeds
@@ -108,14 +113,15 @@ impl Effect for Voronoi {
                 // Cell color from seed index + time
                 let hue = (closest as f64 / NUM_SEEDS as f64 + t * 0.03) % 1.0;
 
-                // Interior brightness: slight gradient from center
-                let interior = (1.0 - d1 * 0.003).clamp(0.5, 1.0);
+                // Interior brightness: gradient falling away from the seed
+                let interior = (1.0 - d1 / cell_falloff).clamp(0.35, 1.0);
 
-                // Edge glow: bright white/cyan at cell boundaries
-                let edge_factor = (1.0 - edge * 4.0 * self.edge_glow).clamp(0.0, 1.0);
-                let edge_bright = (1.0 - edge_factor) * self.edge_glow;
+                // Edge glow: bright white/cyan line where `edge` approaches
+                // zero, i.e. on the boundary between two cells.
+                let edge_line = (1.0 - edge * EDGE_SHARPNESS).clamp(0.0, 1.0);
+                let edge_bright = edge_line * edge_line * self.edge_glow * 0.8;
 
-                let (cr, cg, cb) = hsv_to_rgb(hue, 0.75, interior * 0.7);
+                let (cr, cg, cb) = hsv_to_rgb(hue, 0.8, interior * 0.85);
 
                 let idx = row + x as usize;
                 pixels[idx] = (

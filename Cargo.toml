@@ -2,6 +2,7 @@
 name = "termdemo"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.74"
 description = "A terminal demo engine with visual effects and transitions"
 license = "MIT"
 authors = ["westers"]
@@ -16,6 +17,11 @@ font8x8 = "0.3"
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# The tests run every effect for hundreds of frames. Light optimisation keeps
+# that quick while leaving overflow checks and debug assertions switched on.
+[profile.test]
+opt-level = 1
 
 [package.metadata.generate-rpm]
 assets = [

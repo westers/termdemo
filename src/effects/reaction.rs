@@ -226,3 +226,38 @@ impl Effect for ReactionDiffusion {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::SeedableRng;
+
+    /// Share of the grid holding pattern after ten seconds, for one seed.
+    fn coverage_after_10s(seed: u64) -> f64 {
+        let mut effect = ReactionDiffusion::new();
+        let mut pixels = vec![(0, 0, 0); 160 * 90];
+        effect.init(160, 90);
+        effect.randomize_init(&mut StdRng::seed_from_u64(seed));
+        for frame in 1..=600 {
+            effect.update(frame as f64 / 60.0, 1.0 / 60.0, &mut pixels);
+        }
+        let active = effect.v_grid.iter().filter(|&&v| v > 0.2).count();
+        active as f64 / effect.v_grid.len() as f64
+    }
+
+    /// With diffusion rates that do not suit the Laplacian, the seed spots
+    /// barely grow and on some seeds fade away entirely, leaving an empty
+    /// screen. The pattern must fill a good part of the grid on every seed.
+    #[test]
+    fn pattern_spreads_on_every_seed() {
+        for seed in 0..8 {
+            let coverage = coverage_after_10s(seed);
+            assert!(
+                coverage > 0.25,
+                "seed {}: pattern covers only {:.1}% of the grid after 10 s",
+                seed,
+                coverage * 100.0
+            );
+        }
+    }
+}
