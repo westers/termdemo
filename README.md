@@ -37,6 +37,7 @@ cargo run --release -- --interactive
 | `-l`, `--list` | List all effects and exit |
 | `--seed <N>` | Seed for the per-effect randomisation (the seed in use is printed on exit) |
 | `--colors <MODE>` | `auto` (default), `truecolor`, or `256` for terminals without 24-bit colour |
+| `--fps <N>` | Frame rate cap, 10 to 120 (default 60); lower it if the terminal tears or lags on busy effects |
 | `-h`, `--help` | Show usage |
 | `-V`, `--version` | Show the version |
 

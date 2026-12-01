@@ -10,12 +10,13 @@ mod sequencer;
 mod transition;
 mod ui;
 
-use std::io;
+use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use crossterm::cursor::Show;
-use crossterm::execute;
+use crossterm::{execute, queue};
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, BeginSynchronizedUpdate, EndSynchronizedUpdate,
     EnterAlternateScreen, LeaveAlternateScreen,
@@ -43,11 +44,53 @@ Options:
       --seed <N>          Seed for the per-effect randomisation
       --colors <MODE>     auto (default), truecolor, or 256 for terminals
                           without 24-bit colour
+      --fps <N>           Frame rate cap, 10 to 120 (default 60); lower it if
+                          the terminal tears or lags on busy effects
   -h, --help              Print this help
   -V, --version           Print the version
 
 Keys: q quit, Space pause, n/p next/previous, PgUp/PgDn skip 10, Home/End
 first/last, f hold, Tab mode, h HUD, [ ] select parameter, Up/Down adjust.";
+
+/// While set, [`FrameWriter::flush`] keeps collecting instead of writing.
+static HOLD_FRAME: AtomicBool = AtomicBool::new(false);
+
+/// Collects terminal output and hands it to stdout in a single write.
+///
+/// Rust's stdout flushes at every kilobyte or so, which splits a frame of
+/// several hundred kilobytes into hundreds of writes; the terminal repaints
+/// between them and the picture tears. Written in one piece, together with
+/// the synchronized-update markers, a frame arrives whole.
+struct FrameWriter {
+    out: io::Stdout,
+    pending: Vec<u8>,
+}
+
+impl FrameWriter {
+    fn new() -> Self {
+        Self {
+            out: io::stdout(),
+            pending: Vec::with_capacity(1 << 20),
+        }
+    }
+}
+
+impl Write for FrameWriter {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.pending.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if HOLD_FRAME.load(Ordering::Relaxed) || self.pending.is_empty() {
+            return Ok(());
+        }
+        let mut out = self.out.lock();
+        let result = out.write_all(&self.pending).and_then(|()| out.flush());
+        self.pending.clear();
+        result
+    }
+}
 
 /// What the command line asked for.
 struct Options {
@@ -56,6 +99,7 @@ struct Options {
     start: Option<usize>,
     /// `None` means detect from the environment.
     colors: Option<ColorMode>,
+    fps: f64,
 }
 
 enum Command {
@@ -70,6 +114,7 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
         seed: None,
         start: None,
         colors: None,
+        fps: 60.0,
     };
 
     let mut it = args.iter();
@@ -109,6 +154,13 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
                             other
                         ))
                     }
+                };
+            }
+            "--fps" => {
+                let value = it.next().ok_or("--fps needs a value")?;
+                opts.fps = match value.parse::<u32>() {
+                    Ok(n) if (10..=120).contains(&n) => n as f64,
+                    _ => return Err(format!("--fps must be between 10 and 120, got '{}'", value)),
                 };
             }
             "-e" | "--effect" => {
@@ -163,9 +215,9 @@ fn run_in_terminal(scenes: Vec<Scene>, opts: &Options, seed: u64) -> io::Result<
     }));
 
     enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
+    let mut writer = FrameWriter::new();
+    execute!(writer, EnterAlternateScreen)?;
+    let backend = CrosstermBackend::new(writer);
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
 
@@ -179,7 +231,7 @@ fn run_in_terminal(scenes: Vec<Scene>, opts: &Options, seed: u64) -> io::Result<
 }
 
 fn run(
-    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    terminal: &mut Terminal<CrosstermBackend<FrameWriter>>,
     scenes: Vec<Scene>,
     opts: &Options,
     seed: u64,
@@ -204,7 +256,9 @@ fn run(
     let fb_height = (size.height as u32) * 2;
     app.init(fb_width, fb_height);
 
-    let target_frame = Duration::from_secs_f64(1.0 / 60.0);
+    let target_frame = Duration::from_secs_f64(1.0 / opts.fps);
+    // Whether the terminal answers the end-of-frame query (see below).
+    let mut wait_for_terminal = true;
 
     loop {
         let frame_start = std::time::Instant::now();
@@ -226,11 +280,12 @@ fn run(
             app.update();
 
             let show_hud = app.show_hud;
-            // Ask the terminal to present the frame in one go. Terminals
-            // that support synchronized output stop tearing mid-frame;
-            // the rest ignore the request.
-            execute!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
-            terminal.draw(|frame| {
+            // Send the whole frame, wrapped in synchronized-update markers,
+            // as one write. Terminals that support the markers present it
+            // atomically; the rest at least receive it in one piece.
+            HOLD_FRAME.store(true, Ordering::Relaxed);
+            queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+            let drawn = terminal.draw(|frame| {
                 let area = frame.size();
                 frame.render_widget(
                     HalfBlockWidget {
@@ -242,8 +297,21 @@ fn run(
                 if show_hud {
                     frame.render_widget(HudWidget { app: &app }, area);
                 }
-            })?;
+            });
+            HOLD_FRAME.store(false, Ordering::Relaxed);
+            drawn?;
             execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
+
+            // A busy frame is several hundred kilobytes, more than many
+            // terminals can take in 60 times a second. Sending frames faster
+            // than they are consumed builds a backlog that shows as lag and
+            // tearing, so ask the terminal a question after each frame and
+            // wait for the answer: it only answers once it has worked
+            // through everything sent before. A terminal that never answers
+            // is not asked again.
+            if wait_for_terminal && crossterm::cursor::position().is_err() {
+                wait_for_terminal = false;
+            }
         }
 
         // Frame pacing
