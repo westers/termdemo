@@ -8,13 +8,32 @@ pub struct Lightning {
     frequency: f64,
     branch_count: f64,
     seed_offset: u32,
+    /// Per-pixel strength of the bolt's thin white core, 0..1.
+    core: Vec<f32>,
+    /// Per-pixel strength of the coloured halo around it, 0..1.
+    glow: Vec<f32>,
 }
 
-/// A segment of a lightning bolt.
-struct BoltSegment {
-    x: f64,
-    y: f64,
+/// One straight piece of a bolt, in pixel coordinates.
+struct Segment {
+    a: (f64, f64),
+    b: (f64, f64),
+    /// 1.0 for the main channel, less for branches.
+    brightness: f64,
+    /// Half-width of the white core, in pixels.
+    core_width: f64,
 }
+
+/// Sideways displacement of a midpoint, as a fraction of the length of the
+/// piece being split.
+const ROUGHNESS: f64 = 0.2;
+/// Times (seconds after the strike) and strengths of the return strokes that
+/// make a bolt flicker rather than simply fade.
+const STROKES: [(f64, f64); 3] = [(0.0, 1.0), (0.11, 0.75), (0.24, 0.5)];
+/// How quickly each stroke dies away, in seconds.
+const STROKE_DECAY: f64 = 0.05;
+/// How long the ionised channel keeps glowing, in seconds.
+const AFTERGLOW: f64 = 0.3;
 
 impl Lightning {
     pub fn new() -> Self {
@@ -24,6 +43,8 @@ impl Lightning {
             frequency: 1.0,
             branch_count: 3.0,
             seed_offset: 0,
+            core: Vec::new(),
+            glow: Vec::new(),
         }
     }
 
@@ -46,90 +67,122 @@ impl Lightning {
         (h & 0x00FFFFFF) as f64 / 0x01000000 as f64
     }
 
-    /// Generate bolt path from (x0, y0) heading downward.
-    fn generate_bolt(
-        x0: f64,
-        y0: f64,
-        target_y: f64,
-        width: f64,
-        strike_seed: u32,
-        sub_seed: u32,
-    ) -> Vec<BoltSegment> {
-        let mut segments = Vec::with_capacity(64);
-        segments.push(BoltSegment { x: x0, y: y0 });
-
-        let steps = ((target_y - y0).abs() / 3.0).max(5.0) as u32;
-        let step_y = (target_y - y0) / steps as f64;
-
-        let mut cx = x0;
-        let mut cy = y0;
-        for i in 1..=steps {
-            let seed = strike_seed
-                .wrapping_mul(1000)
-                .wrapping_add(sub_seed.wrapping_mul(100))
-                .wrapping_add(i);
-            // Each step drops about 3 px, so sideways jitter much beyond that
-            // turns the bolt into a horizontal scribble.
-            let jitter = Self::hash_f(seed) * width * 0.035;
-            cx += jitter;
-            cy += step_y;
-
-            // Keep within bounds
-            cx = cx.clamp(2.0, (width - 2.0).max(2.0));
-
-            segments.push(BoltSegment { x: cx, y: cy });
+    /// Recursive midpoint displacement: split `a`-`b` at its midpoint, push
+    /// the midpoint sideways by a random fraction of the length, and repeat
+    /// on both halves. Appends every point after `a`, ending with `b`.
+    fn displace(points: &mut Vec<(f64, f64)>, a: (f64, f64), b: (f64, f64), depth: u32, seed: u32) {
+        if depth == 0 {
+            points.push(b);
+            return;
         }
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let offset = Self::hash_f(seed) * ROUGHNESS;
+        // (-dy, dx) is perpendicular to the piece and as long as it
+        let mid = (
+            (a.0 + b.0) / 2.0 - dy * offset,
+            (a.1 + b.1) / 2.0 + dx * offset,
+        );
+        Self::displace(points, a, mid, depth - 1, Self::hash(seed.wrapping_add(1)));
+        Self::displace(points, mid, b, depth - 1, Self::hash(seed.wrapping_add(2)));
+    }
 
+    /// A jagged path from `a` to `b` made of 2^depth pieces.
+    fn bolt_path(a: (f64, f64), b: (f64, f64), depth: u32, seed: u32) -> Vec<(f64, f64)> {
+        let mut points = Vec::with_capacity((1 << depth) + 1);
+        points.push(a);
+        Self::displace(&mut points, a, b, depth, seed);
+        points
+    }
+
+    fn push_path(segments: &mut Vec<Segment>, path: &[(f64, f64)], brightness: f64, core_width: f64) {
+        for pair in path.windows(2) {
+            segments.push(Segment {
+                a: pair[0],
+                b: pair[1],
+                brightness,
+                core_width,
+            });
+        }
+    }
+
+    /// Where a strike leaves the clouds, as a fraction of the width.
+    fn origin_x(strike_seed: u32) -> f64 {
+        0.5 + Self::hash_f(strike_seed) * 0.28
+    }
+
+    /// The main channel from cloud to ground plus its forks.
+    fn build_strike(&self, strike_seed: u32) -> Vec<Segment> {
+        let wf = self.width as f64;
+        let hf = self.height as f64;
+        let mut segments = Vec::new();
+
+        let start_x = wf * Self::origin_x(strike_seed);
+        let end_x = (start_x + Self::hash_f(strike_seed.wrapping_add(1)) * wf * 0.16)
+            .clamp(wf * 0.05, wf * 0.95);
+        let main = Self::bolt_path((start_x, 0.0), (end_x, hf), 6, Self::hash(strike_seed.wrapping_add(7)));
+        Self::push_path(&mut segments, &main, 1.0, 0.6);
+
+        // Forks leave the main channel downward and outward, and get
+        // shorter the lower they start. Some fork once more.
+        let forks = self.branch_count.round() as u32;
+        for f in 0..forks {
+            let seed = Self::hash(strike_seed.wrapping_add(100 + f));
+            let along = 0.12 + 0.6 * Self::hash_u(seed);
+            let from = main[((main.len() - 1) as f64 * along) as usize];
+            let side = if Self::hash(seed.wrapping_add(1)) & 1 == 0 { 1.0 } else { -1.0 };
+            let angle = 0.4 + 0.65 * Self::hash_u(seed.wrapping_add(2));
+            let length = hf * (0.2 + 0.25 * Self::hash_u(seed.wrapping_add(3))) * (1.0 - along * 0.5);
+            let to = (from.0 + side * angle.sin() * length, from.1 + angle.cos() * length);
+            let fork = Self::bolt_path(from, to, 4, seed.wrapping_add(4));
+            Self::push_path(&mut segments, &fork, 0.55, 0.3);
+
+            if Self::hash_u(seed.wrapping_add(5)) < 0.6 {
+                let from = fork[fork.len() / 2];
+                let angle = angle + 0.5;
+                let length = length * 0.45;
+                let to = (from.0 + side * angle.sin() * length, from.1 + angle.cos() * length);
+                let twig = Self::bolt_path(from, to, 3, seed.wrapping_add(6));
+                Self::push_path(&mut segments, &twig, 0.3, 0.2);
+            }
+        }
         segments
     }
 
-    /// Draw a bolt path onto the pixel buffer with given color and thickness.
-    fn draw_bolt(
-        segments: &[BoltSegment],
-        pixels: &mut [(u8, u8, u8)],
-        w: u32,
-        h: u32,
-        color: (f64, f64, f64),
-        thickness: f64,
-        alpha: f64,
-    ) {
-        if segments.len() < 2 {
-            return;
-        }
-        for pair in segments.windows(2) {
-            let (x0, y0) = (pair[0].x, pair[0].y);
-            let (x1, y1) = (pair[1].x, pair[1].y);
+    /// Record, for every pixel near a segment, how strongly the core and
+    /// the halo cover it. Strengths combine by maximum, not by addition, so
+    /// overlapping pieces do not pile up into a thick white band.
+    fn rasterize(&mut self, segments: &[Segment], glow_radius: f64) {
+        let w = self.width as i64;
+        let h = self.height as i64;
+        self.core.fill(0.0);
+        self.glow.fill(0.0);
 
-            let dx = x1 - x0;
-            let dy = y1 - y0;
-            let len = (dx * dx + dy * dy).sqrt().max(1.0);
-            let steps = (len * 2.0) as u32 + 1;
+        for seg in segments {
+            let (ax, ay) = seg.a;
+            let (bx, by) = seg.b;
+            let x0 = ((ax.min(bx) - glow_radius).floor() as i64).max(0);
+            let x1 = ((ax.max(bx) + glow_radius).ceil() as i64).min(w - 1);
+            let y0 = ((ay.min(by) - glow_radius).floor() as i64).max(0);
+            let y1 = ((ay.max(by) + glow_radius).ceil() as i64).min(h - 1);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len_sq = (dx * dx + dy * dy).max(1e-9);
 
-            for s in 0..=steps {
-                let t = s as f64 / steps as f64;
-                let px = x0 + dx * t;
-                let py = y0 + dy * t;
-
-                let thick = (thickness + 0.5).ceil() as i32;
-                for oy in -thick..=thick {
-                    for ox in -thick..=thick {
-                        let sx = px as i32 + ox;
-                        let sy = py as i32 + oy;
-                        if sx >= 0 && sx < w as i32 && sy >= 0 && sy < h as i32 {
-                            let dist = ((ox * ox + oy * oy) as f64).sqrt();
-                            if dist <= thickness {
-                                let fade = (1.0 - dist / (thickness + 0.5)).clamp(0.0, 1.0);
-                                let a = alpha * fade;
-                                let idx = (sy as u32 * w + sx as u32) as usize;
-                                let (pr, pg, pb) = pixels[idx];
-                                // Additive blending
-                                let r = (pr as f64 + color.0 * a * 255.0).min(255.0);
-                                let g = (pg as f64 + color.1 * a * 255.0).min(255.0);
-                                let b = (pb as f64 + color.2 * a * 255.0).min(255.0);
-                                pixels[idx] = (r as u8, g as u8, b as u8);
-                            }
-                        }
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    // Distance from the pixel centre to the segment
+                    let (px, py) = (x as f64 + 0.5 - ax, y as f64 + 0.5 - ay);
+                    let along = ((px * dx + py * dy) / len_sq).clamp(0.0, 1.0);
+                    let (ex, ey) = (px - dx * along, py - dy * along);
+                    let dist = (ex * ex + ey * ey).sqrt();
+                    if dist >= glow_radius {
+                        continue;
                     }
+
+                    let idx = (y * w + x) as usize;
+                    let core = seg.brightness * (seg.core_width + 0.5 - dist).clamp(0.0, 1.0);
+                    let glow = seg.brightness * (1.0 - dist / glow_radius).powi(3);
+                    self.core[idx] = self.core[idx].max(core as f32);
+                    self.glow[idx] = self.glow[idx].max(glow as f32);
                 }
             }
         }
@@ -152,6 +205,9 @@ impl Effect for Lightning {
     fn init(&mut self, width: u32, height: u32) {
         self.width = width;
         self.height = height;
+        let size = (width * height) as usize;
+        self.core = vec![0.0; size];
+        self.glow = vec![0.0; size];
     }
 
     fn randomize_init(&mut self, rng: &mut StdRng) {
@@ -170,26 +226,25 @@ impl Effect for Lightning {
         // Determine lightning strike timing
         let strike_interval = 1.6 / self.frequency;
         let strike_index = (t / strike_interval).floor() as u32;
-        let strike_phase = (t / strike_interval).fract();
-        let time_since_strike = strike_phase * strike_interval;
+        let since_strike = (t / strike_interval).fract() * strike_interval;
+        let strike_seed = Self::hash(strike_index.wrapping_mul(7919).wrapping_add(self.seed_offset));
 
-        // Flash and afterglow
-        let flash_duration = 0.15;
-        let glow_duration = 0.8;
-        let flash_alpha = if time_since_strike < flash_duration {
-            1.0 - (time_since_strike / flash_duration) * 0.3
-        } else if time_since_strike < flash_duration + glow_duration {
-            let t_glow = (time_since_strike - flash_duration) / glow_duration;
-            0.7 * (1.0 - t_glow).powi(2)
-        } else {
-            0.0
-        };
+        // The white core flickers with each return stroke; the halo follows
+        // it and then lingers as the channel cools.
+        let core_alpha = STROKES
+            .iter()
+            .filter(|&&(at, _)| since_strike >= at)
+            .map(|&(at, strength)| strength * (-(since_strike - at) / STROKE_DECAY).exp())
+            .fold(0.0_f64, f64::max);
+        let glow_alpha = core_alpha.max(0.55 * (-since_strike / AFTERGLOW).exp());
 
-        let bg_flash = if time_since_strike < flash_duration {
-            0.4 * (1.0 - time_since_strike / flash_duration)
-        } else {
-            0.0
-        };
+        let bolt_visible = glow_alpha > 0.02;
+        if bolt_visible {
+            let segments = self.build_strike(strike_seed);
+            self.rasterize(&segments, (hf * 0.06).max(3.0));
+        }
+        // Where the bolt leaves the cloud, as a fraction of the width
+        let strike_x = Self::origin_x(strike_seed);
 
         // Sheet lightning: between strikes, patches of cloud light up from
         // within, so the sky is never simply dark and still.
@@ -208,10 +263,10 @@ impl Effect for Lightning {
         let sheet_x = Self::hash_u(sheet_seed.wrapping_add(1));
         let sheet_y = Self::hash_u(sheet_seed.wrapping_add(2)) * 0.35;
 
-        // Draw stormy background with clouds
-        for y in 0..h {
+        let (core, glow) = (&self.core, &self.glow);
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             let yf = y as f64 / hf;
-            for x in 0..w {
+            for (x, out) in row.iter_mut().enumerate() {
                 let xf = x as f64 / wf;
 
                 // Base dark sky
@@ -233,95 +288,37 @@ impl Effect for Lightning {
                     0.0
                 };
 
-                let r = base_r + cloud_brightness + bg_flash * 200.0 + sheet * 0.75;
-                let g = base_g + cloud_brightness + bg_flash * 200.0 + sheet * 0.75;
-                let b = base_b + cloud_brightness * 1.2 + bg_flash * 220.0 + sheet;
+                // A strike lights the whole sky a little and the clouds
+                // around its origin a lot.
+                let flash = if core_alpha > 0.0 {
+                    let dx = (xf - strike_x) * 2.0;
+                    let near = (-(dx * dx)).exp();
+                    core_alpha * (22.0 + (40.0 + 150.0 * cloud) * cloud_factor * (0.35 + 0.65 * near))
+                } else {
+                    0.0
+                };
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = (
+                let mut r = base_r + cloud_brightness + sheet * 0.75 + flash * 0.85;
+                let mut g = base_g + cloud_brightness + sheet * 0.75 + flash * 0.85;
+                let mut b = base_b + cloud_brightness * 1.2 + sheet + flash;
+
+                if bolt_visible {
+                    let idx = y * w as usize + x;
+                    let halo = glow[idx] as f64 * glow_alpha;
+                    let white = core[idx] as f64 * core_alpha * 255.0;
+                    // Violet halo, white-hot centre
+                    r += halo * 120.0 + white;
+                    g += halo * 100.0 + white;
+                    b += halo * 235.0 + white;
+                }
+
+                *out = (
                     r.clamp(0.0, 255.0) as u8,
                     g.clamp(0.0, 255.0) as u8,
                     b.clamp(0.0, 255.0) as u8,
                 );
             }
-        }
-
-        // Generate and draw lightning bolt if visible
-        if flash_alpha > 0.01 {
-            let strike_seed = Self::hash(strike_index.wrapping_mul(7919).wrapping_add(self.seed_offset));
-
-            // Main bolt: top-center to random bottom point
-            let start_x = wf * 0.5 + Self::hash_f(strike_seed) * wf * 0.2;
-            let end_x = wf * 0.2 + Self::hash_u(strike_seed.wrapping_add(1)) * wf * 0.6;
-            let _ = end_x; // Target is implicit in the bolt generation
-
-            let main_bolt = Self::generate_bolt(
-                start_x,
-                0.0,
-                hf,
-                wf,
-                strike_seed,
-                0,
-            );
-
-            // Afterglow: purple tint
-            let is_afterglow = time_since_strike >= flash_duration;
-            let bolt_color = if is_afterglow {
-                (0.4, 0.2, 0.8) // purple afterglow
-            } else {
-                (0.9, 0.9, 1.0) // white-blue flash
-            };
-
-            // Draw main bolt with glow
-            let glow_alpha = flash_alpha * 0.3;
-            Self::draw_bolt(&main_bolt, pixels, w, h, bolt_color, 3.0, glow_alpha);
-            Self::draw_bolt(&main_bolt, pixels, w, h, bolt_color, 1.5, flash_alpha * 0.7);
-            Self::draw_bolt(
-                &main_bolt,
-                pixels,
-                w,
-                h,
-                (1.0, 1.0, 1.0),
-                0.5,
-                flash_alpha,
-            );
-
-            // Branch bolts
-            let num_branches = self.branch_count.round() as u32;
-            for b in 0..num_branches {
-                let branch_seed = strike_seed.wrapping_add(b + 100);
-                // Pick a split point along the main bolt
-                let split_idx_f = Self::hash_u(branch_seed) * 0.6 + 0.1;
-                let split_idx = ((main_bolt.len() as f64 * split_idx_f) as usize)
-                    .min(main_bolt.len().saturating_sub(1));
-
-                let split_point = &main_bolt[split_idx];
-                let branch_end_y =
-                    split_point.y + (hf - split_point.y) * (Self::hash_u(branch_seed + 50) * 0.5 + 0.3);
-
-                let branch = Self::generate_bolt(
-                    split_point.x,
-                    split_point.y,
-                    branch_end_y.min(hf),
-                    wf,
-                    branch_seed,
-                    b + 10,
-                );
-
-                let branch_alpha = flash_alpha * 0.5;
-                Self::draw_bolt(&branch, pixels, w, h, bolt_color, 2.0, branch_alpha * 0.3);
-                Self::draw_bolt(&branch, pixels, w, h, bolt_color, 0.8, branch_alpha * 0.6);
-                Self::draw_bolt(
-                    &branch,
-                    pixels,
-                    w,
-                    h,
-                    (1.0, 1.0, 1.0),
-                    0.3,
-                    branch_alpha,
-                );
-            }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

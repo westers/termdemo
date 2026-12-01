@@ -96,7 +96,8 @@ impl Effect for Interference {
 
         let freq = self.frequency * 0.15;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let fy = y as f64;
             for x in 0..w {
                 let fx = x as f64;
@@ -111,10 +112,9 @@ impl Effect for Interference {
 
                 let combined = v1 + v2 + v3;
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = Self::palette(combined);
+                row[x as usize] = Self::palette(combined);
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

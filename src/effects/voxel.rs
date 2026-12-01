@@ -62,17 +62,18 @@ impl VoxelLandscape {
             }
         }
 
-        for (y, y_row) in y_table.iter().enumerate() {
-            for (x, x_row) in x_table.iter().enumerate() {
+        crate::parallel::par_rows(&mut self.heightmap, size, |y, row| {
+            let y_row = &y_table[y];
+            for (cell, x_row) in row.iter_mut().zip(&x_table) {
                 let h: f64 = x_row.iter().zip(y_row).map(|(a, b)| a * b).sum();
-                self.heightmap[y * size + x] = h * 0.5 + 0.5; // normalize to 0–1
+                *cell = h * 0.5 + 0.5; // normalize to 0–1
             }
-        }
+        });
 
-        for y in 0..size {
-            for x in 0..size {
-                let idx = y * size + x;
-                let h = self.heightmap[idx];
+        let heightmap = &self.heightmap;
+        crate::parallel::par_rows(&mut self.colormap, size, |y, row| {
+            for (x, out) in row.iter_mut().enumerate() {
+                let h = heightmap[y * size + x];
 
                 // Altitude coloring
                 let (r, g, b) = if h < WATER_LEVEL {
@@ -100,18 +101,18 @@ impl VoxelLandscape {
                 let shade = if h < WATER_LEVEL {
                     1.0
                 } else {
-                    let east = self.heightmap[y * size + (x + 2) % size];
-                    let south = self.heightmap[((y + 2) % size) * size + x];
+                    let east = heightmap[y * size + (x + 2) % size];
+                    let south = heightmap[((y + 2) % size) * size + x];
                     (1.0 + ((h - east) + (h - south)) * 28.0).clamp(0.45, 1.5)
                 };
 
-                self.colormap[idx] = (
+                *out = (
                     (r * shade).min(255.0) as u8,
                     (g * shade).min(255.0) as u8,
                     (b * shade).min(255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     /// Terrain height in world units at a (wrapping) map position.

@@ -2,6 +2,8 @@
 
 A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU (the heaviest effects spread across CPU cores instead), and nothing to install beyond a terminal emulator.
 
+![Eight effects and the transitions between them](docs/demo.gif)
+
 ![Sixteen of the effects](docs/screenshot.png)
 
 ## Quick Start
@@ -124,7 +126,7 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Heritage** -- A signature effect of 1990s Amiga and PC demos.
 
 #### 14. Lightning
-**Technique** -- Recursive midpoint displacement generates jagged bolt paths; flash illumination is a uniform brightness boost on strike events.
+**Technique** -- Recursive midpoint displacement generates the jagged main channel and its forks; each pixel is lit by its distance to the nearest bolt segment, giving a thin white core inside a violet halo. Return strokes make the bolt flicker, and each strike lights the clouds around its origin.
 **Heritage** -- The midpoint-displacement technique was borrowed from fractal terrain generation.
 
 #### 15. Dot Tunnel

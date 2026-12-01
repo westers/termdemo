@@ -40,7 +40,8 @@ impl Effect for Truchet {
         let tile = self.tile_size;
         let line_thickness = tile * 0.15; // ~3px at default tile size
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             for x in 0..w {
                 let fx = x as f64;
                 let fy = y as f64;
@@ -80,7 +81,6 @@ impl Effect for Truchet {
                     d1.min(d2)
                 };
 
-                let idx = (y * w + x) as usize;
 
                 if dist < line_thickness {
                     // On the arc — color with smooth rainbow gradient
@@ -90,15 +90,15 @@ impl Effect for Truchet {
                     // Rainbow based on screen position
                     let hue = ((fx + fy) / (wf + hf) * 2.0 + t * 0.1) % 1.0;
                     let (r, g, b) = hsv_to_rgb(hue, 0.8, 0.3 + 0.7 * intensity);
-                    pixels[idx] = (r, g, b);
+                    row[x as usize] = (r, g, b);
                 } else {
                     // Dark background with subtle tile grid hint
                     let edge_dist = lx.min(ly).min(tile - lx).min(tile - ly);
                     let grid_hint = if edge_dist < 0.8 { 15 } else { 6 };
-                    pixels[idx] = (grid_hint, grid_hint, grid_hint + 4);
+                    row[x as usize] = (grid_hint, grid_hint, grid_hint + 4);
                 }
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

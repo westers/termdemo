@@ -50,7 +50,8 @@ impl Effect for Moire {
         let wf = w as f64;
         let hf = h as f64;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let ny = y as f64 / hf;
             for x in 0..w {
                 let nx = x as f64 / wf;
@@ -72,14 +73,13 @@ impl Effect for Moire {
                 let g = (0.5 + 0.5 * (PI * (v * 2.0 + hue + 0.33)).cos()).clamp(0.0, 1.0);
                 let b = (0.5 + 0.5 * (PI * (v * 2.0 + hue + 0.67)).cos()).clamp(0.0, 1.0);
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = (
+                row[x as usize] = (
                     (r * 255.0) as u8,
                     (g * 255.0) as u8,
                     (b * 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

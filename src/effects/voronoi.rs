@@ -78,9 +78,9 @@ impl Effect for Voronoi {
             })
             .collect();
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let py = y as f64;
-            let row = (y * w) as usize;
 
             for x in 0..w {
                 let px = x as f64;
@@ -123,14 +123,13 @@ impl Effect for Voronoi {
 
                 let (cr, cg, cb) = hsv_to_rgb(hue, 0.8, interior * 0.85);
 
-                let idx = row + x as usize;
-                pixels[idx] = (
+                row[x as usize] = (
                     (cr as f64 + edge_bright * 180.0).clamp(0.0, 255.0) as u8,
                     (cg as f64 + edge_bright * 220.0).clamp(0.0, 255.0) as u8,
                     (cb as f64 + edge_bright * 255.0).clamp(0.0, 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

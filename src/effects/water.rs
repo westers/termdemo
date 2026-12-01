@@ -83,9 +83,9 @@ impl Effect for Water {
             }
         }
 
-        // Wave equation: new = avg_4_neighbors(current)*2 - previous, then * damping
-        // Skip edge pixels
-        let mut new_buf = vec![0.0; w * h];
+        // Wave equation: new = avg_4_neighbors(current)*2 - previous, then * damping.
+        // The new value only needs the previous buffer's value at the same
+        // cell, so it is written over it in place; edge cells stay at zero.
         for y in 1..h - 1 {
             for x in 1..w - 1 {
                 let idx = y * w + x;
@@ -95,13 +95,10 @@ impl Effect for Water {
                     + self.buf_current[idx + w])
                     / 2.0
                     - self.buf_previous[idx];
-                new_buf[idx] = avg * self.damping;
+                self.buf_previous[idx] = avg * self.damping;
             }
         }
-
-        // Swap buffers
         std::mem::swap(&mut self.buf_previous, &mut self.buf_current);
-        self.buf_current = new_buf;
 
         // Render: shade by surface slope, as if lit from the upper left.
         // The eye reads slope far more readily than raw height.

@@ -44,7 +44,8 @@ impl Effect for Lens {
         let lcy = 0.5 + 0.3 * (t * 0.7).cos();
         let radius = self.lens_size * dim * 0.25;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let ny = y as f64 / hf;
             for x in 0..w {
                 let nx = x as f64 / wf;
@@ -88,10 +89,9 @@ impl Effect for Lens {
                     b = b.saturating_add(highlight);
                 }
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = (r, g, b);
+                row[x as usize] = (r, g, b);
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

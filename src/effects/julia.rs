@@ -51,7 +51,8 @@ impl Effect for Julia {
 
         let view = 1.5;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             for x in 0..w {
                 // z starts at pixel position (unlike Mandelbrot)
                 let mut z_re = (x as f64 / wf - 0.5) * 2.0 * view * aspect;
@@ -71,11 +72,10 @@ impl Effect for Julia {
                     iter += 1;
                 }
 
-                let idx = (y * w + x) as usize;
 
                 if iter == max_iter {
                     // Deep purple interior
-                    pixels[idx] = (20, 5, 30);
+                    row[x as usize] = (20, 5, 30);
                 } else {
                     // Smooth coloring
                     let z_mag_sq = z_re * z_re + z_im * z_im;
@@ -88,10 +88,10 @@ impl Effect for Julia {
                     let hue = (smooth * 0.03 + t * 0.05) % 1.0;
                     // Darken the far exterior so the set's edge stands out
                     let value = (0.25 + smooth * 0.08).min(1.0);
-                    pixels[idx] = hsv_to_rgb(hue, 0.85, value);
+                    row[x as usize] = hsv_to_rgb(hue, 0.85, value);
                 }
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

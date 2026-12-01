@@ -131,8 +131,8 @@ impl Effect for LavaLamp {
         }
 
         // Draw lamp contents and outline
-        for y in 0..h {
-            for x in 0..w {
+        crate::parallel::par_rows(pixels, w, |y, row| {
+            for (x, out) in row.iter_mut().enumerate() {
                 let px = x as f64 + 0.5;
                 let py = y as f64 + 0.5;
 
@@ -161,7 +161,6 @@ impl Effect for LavaLamp {
                     (corner_r - (cdx * cdx + cdy * cdy).sqrt()).abs()
                 };
 
-                let idx = y * w + x;
 
                 if inside {
                     // Compute metaball field in normalized coordinates
@@ -188,7 +187,7 @@ impl Effect for LavaLamp {
                     let g = color.1 as f64 * edge_fade + 15.0 * (1.0 - edge_fade);
                     let b = color.2 as f64 * edge_fade + 10.0 * (1.0 - edge_fade);
 
-                    pixels[idx] = (
+                    *out = (
                         r.clamp(0.0, 255.0) as u8,
                         g.clamp(0.0, 255.0) as u8,
                         b.clamp(0.0, 255.0) as u8,
@@ -198,11 +197,11 @@ impl Effect for LavaLamp {
                 // Lamp outline
                 if dist_to_edge < 1.5 && (inside || dist_to_edge < 1.0) {
                     let outline_alpha = (1.0 - dist_to_edge / 1.5).clamp(0.0, 1.0) * 0.6;
-                    let (pr, pg, pb) = pixels[idx];
+                    let (pr, pg, pb) = *out;
                     let r = pr as f64 * (1.0 - outline_alpha) + 120.0 * outline_alpha;
                     let g = pg as f64 * (1.0 - outline_alpha) + 100.0 * outline_alpha;
                     let b = pb as f64 * (1.0 - outline_alpha) + 80.0 * outline_alpha;
-                    pixels[idx] = (
+                    *out = (
                         r.clamp(0.0, 255.0) as u8,
                         g.clamp(0.0, 255.0) as u8,
                         b.clamp(0.0, 255.0) as u8,
@@ -212,18 +211,18 @@ impl Effect for LavaLamp {
                 // Subtle ambient glow outside lamp near the edges
                 if !inside && dist_to_edge < 8.0 {
                     let glow = (1.0 - dist_to_edge / 8.0).powi(2) * 0.15;
-                    let (pr, pg, pb) = pixels[idx];
+                    let (pr, pg, pb) = *out;
                     let r = pr as f64 + glow * 120.0;
                     let g = pg as f64 + glow * 40.0;
                     let b = pb as f64 + glow * 10.0;
-                    pixels[idx] = (
+                    *out = (
                         r.clamp(0.0, 255.0) as u8,
                         g.clamp(0.0, 255.0) as u8,
                         b.clamp(0.0, 255.0) as u8,
                     );
                 }
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

@@ -39,7 +39,8 @@ impl Effect for Plasma {
         let t = t * self.speed;
         let scale = self.scale;
 
-        for y in 0..self.height {
+        crate::parallel::par_rows(pixels, self.width as usize, |y, row| {
+            let y = y as u32;
             for x in 0..self.width {
                 let fx = x as f64 / w * scale;
                 let fy = y as f64 / h * scale;
@@ -57,10 +58,9 @@ impl Effect for Plasma {
                 let g = ((v * std::f64::consts::PI + 2.094).cos() * 0.5 + 0.5) * 255.0;
                 let b = ((v * std::f64::consts::PI + 4.189).cos() * 0.5 + 0.5) * 255.0;
 
-                let idx = (y * self.width + x) as usize;
-                pixels[idx] = (r as u8, g as u8, b as u8);
+                row[x as usize] = (r as u8, g as u8, b as u8);
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

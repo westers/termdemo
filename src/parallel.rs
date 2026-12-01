@@ -3,8 +3,6 @@
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 
-type Pixel = (u8, u8, u8);
-
 /// Rows handed to a worker at a time. Small, so that cheap rows (sky) and
 /// expensive rows (geometry) even out across workers.
 const ROWS_PER_TASK: usize = 2;
@@ -21,12 +19,14 @@ fn worker_count() -> usize {
     })
 }
 
-/// Call `render(y, row)` for every row of a `width`-wide pixel buffer,
-/// spreading the rows over several threads. Each row is visited exactly once;
-/// the order is unspecified, so `render` must not depend on it.
-pub fn par_rows<F>(pixels: &mut [Pixel], width: usize, render: F)
+/// Call `render(y, row)` for every row of a `width`-wide buffer (pixels, or
+/// any other per-cell data), spreading the rows over several threads. Each
+/// row is visited exactly once; the order is unspecified, so `render` must
+/// not depend on it.
+pub fn par_rows<T, F>(pixels: &mut [T], width: usize, render: F)
 where
-    F: Fn(usize, &mut [Pixel]) + Sync,
+    T: Send,
+    F: Fn(usize, &mut [T]) + Sync,
 {
     if width == 0 {
         return;
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn empty_buffer_is_a_no_op() {
-        par_rows(&mut [], 0, |_, _| panic!("no rows"));
-        par_rows(&mut [], 10, |_, _| panic!("no rows"));
+        par_rows::<u8, _>(&mut [], 0, |_, _| panic!("no rows"));
+        par_rows::<u8, _>(&mut [], 10, |_, _| panic!("no rows"));
     }
 }

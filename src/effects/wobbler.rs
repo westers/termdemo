@@ -111,7 +111,8 @@ impl Effect for Wobbler {
         // Breathing zoom centered on midscreen
         let zoom = 1.0 + 0.12 * (t * 0.4).sin();
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let yf = y as f64;
             let row_phase = t * 1.6 + yf * 0.02;
             for x in 0..w {
@@ -160,10 +161,9 @@ impl Effect for Wobbler {
                 let g = bilerp(p00.1 as f64, p01.1 as f64, p10.1 as f64, p11.1 as f64, fx, fy);
                 let b = bilerp(p00.2 as f64, p01.2 as f64, p10.2 as f64, p11.2 as f64, fx, fy);
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = (r as u8, g as u8, b as u8);
+                row[x as usize] = (r as u8, g as u8, b as u8);
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

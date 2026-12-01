@@ -81,17 +81,16 @@ impl Effect for PixelSort {
         // Oscillating threshold
         let thresh = self.threshold + (t * 0.8).sin() * 0.1;
 
-        // Generate base plasma image directly into pixels
-        for y in 0..h {
-            for x in 0..w {
-                let idx = y * w + x;
-                pixels[idx] = Self::plasma_color(x as f64, y as f64, t, self.chaos);
-            }
-        }
+        let chaos = self.chaos;
 
-        // Pixel sort each row
-        for y in 0..h {
-            let row_start = y * w;
+        // Each row is generated and sorted on its own, so rows can be
+        // shared out between threads.
+        crate::parallel::par_rows(pixels, w, |y, row| {
+            // Base plasma image
+            for (x, p) in row.iter_mut().enumerate() {
+                *p = Self::plasma_color(x as f64, y as f64, t, chaos);
+            }
+
             // Direction flips in broad bands; flipping every row, as
             // before, only produced a scanline pattern.
             let reverse = (y / SORT_BAND) % 2 == 1;
@@ -99,20 +98,19 @@ impl Effect for PixelSort {
             // Find runs of pixels inside a sorted region, then sort them
             let mut x = 0;
             while x < w {
-                if !Self::in_sorted_region(x, y, t, self.chaos, thresh) {
+                if !Self::in_sorted_region(x, y, t, chaos, thresh) {
                     x += 1;
                     continue;
                 }
 
                 // Found start of a run
                 let run_start = x;
-                while x < w && Self::in_sorted_region(x, y, t, self.chaos, thresh) {
+                while x < w && Self::in_sorted_region(x, y, t, chaos, thresh) {
                     x += 1;
                 }
-                let run_end = x;
 
                 // Sort the run by brightness
-                let slice = &mut pixels[row_start + run_start..row_start + run_end];
+                let slice = &mut row[run_start..x];
                 if reverse {
                     slice.sort_by(|a, b| {
                         Self::brightness(b)
@@ -127,7 +125,7 @@ impl Effect for PixelSort {
                     });
                 }
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

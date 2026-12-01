@@ -68,7 +68,8 @@ impl Effect for Tunnel {
         // |sin| has period pi, so any whole multiple of pi is seamless.
         let stripe_freq = (16.0 * tex / pi).round().max(1.0) * pi;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             for x in 0..w {
                 let idx = (y * w + x) as usize;
                 let angle = self.angle_lut[idx];
@@ -111,13 +112,13 @@ impl Effect for Tunnel {
                             .cos())
                     * shade;
 
-                pixels[idx] = (
+                row[x as usize] = (
                     (r.clamp(0.0, 1.0) * 255.0) as u8,
                     (g.clamp(0.0, 1.0) * 255.0) as u8,
                     (b.clamp(0.0, 1.0) * 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

@@ -74,7 +74,8 @@ impl Effect for Metaballs {
             })
             .collect();
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let ny = y as f64 / h as f64;
             for x in 0..w {
                 let nx = x as f64 / w as f64;
@@ -88,13 +89,12 @@ impl Effect for Metaballs {
                     field += blob.radius * blob.radius / dist_sq;
                 }
 
-                let idx = (y * w + x) as usize;
 
                 // Three-zone coloring
                 if field < self.threshold * 0.3 {
                     // Dark background with subtle tint
                     let tint = (field / (self.threshold * 0.3)).clamp(0.0, 1.0);
-                    pixels[idx] = (
+                    row[x as usize] = (
                         (tint * 15.0) as u8,
                         (tint * 5.0) as u8,
                         (tint * 30.0) as u8,
@@ -105,7 +105,7 @@ impl Effect for Metaballs {
                         ((field - self.threshold * 0.3) / (self.threshold * 0.7))
                             .clamp(0.0, 1.0);
                     let glow = edge_t * edge_t;
-                    pixels[idx] = (
+                    row[x as usize] = (
                         (glow * 50.0) as u8,
                         (glow * 180.0) as u8,
                         (glow * 255.0) as u8,
@@ -116,10 +116,10 @@ impl Effect for Metaballs {
                         .clamp(0.0, 1.0);
                     let hue = (t * 0.1 + interior * 0.3) % 1.0;
                     let brightness = 0.7 + interior * 0.3;
-                    pixels[idx] = hsv_to_rgb(hue, 0.6, brightness);
+                    row[x as usize] = hsv_to_rgb(hue, 0.6, brightness);
                 }
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

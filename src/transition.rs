@@ -190,6 +190,100 @@ mod tests {
         }
     }
 
+    const OLD: (u8, u8, u8) = (200, 10, 10);
+    const NEW: (u8, u8, u8) = (10, 10, 200);
+
+    /// Halfway through, the transitions that reveal the new scene region by
+    /// region must be showing a substantial share of each scene, with no
+    /// pixel that belongs to neither.
+    #[test]
+    fn reveal_transitions_show_both_scenes_midway() {
+        for kind in [
+            TransitionKind::WipeLeft,
+            TransitionKind::WipeDown,
+            TransitionKind::Iris,
+            TransitionKind::Blocks,
+        ] {
+            for (w, h) in [(80, 48), (160, 90), (211, 67)] {
+                let out = run(kind, w, h, 0.5);
+                let new = out.iter().filter(|&&p| p == NEW).count() as f64 / out.len() as f64;
+                let old = out.iter().filter(|&&p| p == OLD).count() as f64 / out.len() as f64;
+                assert!(
+                    (old + new - 1.0).abs() < 1e-9,
+                    "{:?} at {}x{}: pixel from neither scene",
+                    kind, w, h
+                );
+                assert!(
+                    (0.2..=0.8).contains(&new),
+                    "{:?} at {}x{}: {:.0}% new scene at the midpoint",
+                    kind, w, h, new * 100.0
+                );
+            }
+        }
+    }
+
+    /// A pixel that has switched to the new scene must not switch back, or
+    /// the transition flickers.
+    #[test]
+    fn reveal_transitions_never_go_backwards() {
+        for kind in [
+            TransitionKind::WipeLeft,
+            TransitionKind::WipeDown,
+            TransitionKind::Iris,
+            TransitionKind::Blocks,
+        ] {
+            let mut previous = run(kind, 97, 54, 0.0);
+            for step in 1..=50 {
+                let current = run(kind, 97, 54, step as f64 / 50.0);
+                for (i, (&was, &now)) in previous.iter().zip(&current).enumerate() {
+                    assert!(
+                        !(was == NEW && now == OLD),
+                        "{:?}: pixel {} reverted at step {}",
+                        kind, i, step
+                    );
+                }
+                previous = current;
+            }
+        }
+    }
+
+    /// Pixelate shows coarse blocks of the old scene before the midpoint and
+    /// of the new scene after it, and never invents a colour.
+    #[test]
+    fn pixelate_coarsens_then_sharpens() {
+        let (w, h) = (96u32, 54u32);
+        let len = (w * h) as usize;
+        // Every pixel distinct, and the two scenes share no colour
+        let from: Vec<_> = (0..len).map(|i| ((i % 256) as u8, (i / 256) as u8, 0)).collect();
+        let to: Vec<_> = (0..len).map(|i| ((i % 256) as u8, (i / 256) as u8, 255)).collect();
+        let distinct = |progress: f64, expect_blue: u8| {
+            let mut out = vec![(0, 0, 0); len];
+            apply_transition(TransitionKind::Pixelate, &from, &to, &mut out, w, h, progress);
+            assert!(
+                out.iter().all(|p| p.2 == expect_blue),
+                "progress {}: wrong source scene",
+                progress
+            );
+            out.iter().collect::<std::collections::HashSet<_>>().len()
+        };
+
+        let near_start = distinct(0.05, 0);
+        let quarter = distinct(0.25, 0);
+        let before_mid = distinct(0.49, 0);
+        let after_mid = distinct(0.51, 255);
+        let three_quarters = distinct(0.75, 255);
+        assert!(near_start > quarter && quarter > before_mid, "blocks grow toward the midpoint");
+        assert!(after_mid < three_quarters, "blocks shrink after the midpoint");
+        assert!(before_mid < len / 100, "blocks are coarse at the midpoint");
+    }
+
+    /// Fade passes through black; Dissolve is an even mix.
+    #[test]
+    fn blend_transitions_midpoints() {
+        assert!(run(TransitionKind::Fade, 40, 20, 0.5).iter().all(|&p| p == (0, 0, 0)));
+        assert!(run(TransitionKind::Dissolve, 40, 20, 0.5).iter().all(|&p| p == (105, 10, 105)));
+    }
+
     #[test]
     fn empty_buffers_are_a_no_op() {
         for kind in KINDS {
