@@ -107,7 +107,7 @@ impl Effect for Phong {
         let (mr, mg, mb) = hsv_to_rgb_f(hue_base, 0.55, 1.0);
         let shine_pow = (24.0 + 64.0 * self.shininess).max(4.0);
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             let ny = -(y as f64 / hf * 2.0 - 1.0);
             for x in 0..w {
                 let nx = (x as f64 / wf * 2.0 - 1.0) * aspect;
@@ -136,15 +136,13 @@ impl Effect for Phong {
                     }
                 }
 
-                let idx = (y * w + x) as usize;
-
                 if !hit {
                     // Vignetted dark background with subtle vertical gradient
                     let v = (1.0 - ny.abs() * 0.5) * 0.06;
                     let r = (8.0 + v * 200.0) as u8;
                     let g = (4.0 + v * 100.0) as u8;
                     let b = (16.0 + v * 220.0) as u8;
-                    pixels[idx] = (r, g, b);
+                    row[x as usize] = (r, g, b);
                     continue;
                 }
 
@@ -176,13 +174,13 @@ impl Effect for Phong {
                 let g = (mg * (ambient + diffuse) + spec + rim * 0.7).clamp(0.0, 1.0);
                 let b = (mb * (ambient + diffuse) + spec + rim * 1.0).clamp(0.0, 1.0);
 
-                pixels[idx] = (
+                row[x as usize] = (
                     (r * 255.0) as u8,
                     (g * 255.0) as u8,
                     (b * 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

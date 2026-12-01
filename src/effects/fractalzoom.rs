@@ -100,7 +100,7 @@ impl Effect for FractalZoom {
         let zoom = 2.0_f64.powf(cycle_t * self.zoom_speed);
         let scale = 1.5 / zoom;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             for x in 0..w {
                 let nx = (x as f64 / wf - 0.5) * 2.0 * aspect;
                 let ny = (y as f64 / hf - 0.5) * 2.0;
@@ -123,10 +123,8 @@ impl Effect for FractalZoom {
                     iter += 1;
                 }
 
-                let idx = (y * w + x) as usize;
-
                 if iter == dynamic_max_iter {
-                    pixels[idx] = (0, 0, 0);
+                    row[x as usize] = (0, 0, 0);
                 } else {
                     // Smooth iteration count for band-free coloring
                     let z_mag_sq = z_re * z_re + z_im * z_im;
@@ -139,10 +137,10 @@ impl Effect for FractalZoom {
 
                     // Map to palette: blue -> cyan -> yellow -> red -> blue
                     let palette_t = (smooth * 0.03 + t * 0.02) % 1.0;
-                    pixels[idx] = palette_color(palette_t);
+                    row[x as usize] = palette_color(palette_t);
                 }
             }
-        }
+        });
 
         // Steer toward interesting regions if current view is too uniform
         let current_var = sample_variance(self.center_re, self.center_im, scale, dynamic_max_iter);

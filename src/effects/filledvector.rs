@@ -111,16 +111,18 @@ impl Effect for FilledVector {
         let sin_x = angle_x.sin();
 
         let camera_z = 4.0;
-        let proj_scale = self.scale * cx.min(cy) * 0.7;
+        let proj_scale = self.scale * cx.min(cy) * 0.9;
 
         let verts = icosahedron_vertices();
         let faces = icosahedron_faces();
 
-        // Light direction (normalized, from upper-left-front)
+        // Light direction (normalized, from upper-left-front). The camera
+        // sits at negative z, so "front" is negative z too; with a positive
+        // z the light shone on the far side and every visible face was dark.
         let light_dir = {
             let lx: f64 = 0.4;
             let ly: f64 = -0.7;
-            let lz: f64 = 0.6;
+            let lz: f64 = -0.6;
             let len = (lx * lx + ly * ly + lz * lz).sqrt();
             [lx / len, ly / len, lz / len]
         };
@@ -200,8 +202,8 @@ impl Effect for FilledVector {
 
             // Lighting: diffuse shading
             let ndotl = dot3(&normal, &light_dir).max(0.0);
-            let ambient = 0.2;
-            let diffuse = ndotl * 0.8;
+            let ambient = 0.25;
+            let diffuse = ndotl * 0.75;
             let brightness = (ambient + diffuse).clamp(0.0, 1.0);
 
             // Face color based on hue cycling
@@ -341,6 +343,7 @@ fn fill_triangle(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_line(
     pixels: &mut [(u8, u8, u8)],
     w: u32,

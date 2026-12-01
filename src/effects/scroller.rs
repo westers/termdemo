@@ -77,7 +77,7 @@ impl Effect for Scroller {
 
             // Sine wave vertical offset
             let wave_phase = char_x / w as f64 * std::f64::consts::PI * 4.0 + t * 3.0;
-            let wave_y = (wave_phase.sin() * self.wave_amp * (h as f64 * 0.15)) as f64;
+            let wave_y = wave_phase.sin() * self.wave_amp * (h as f64 * 0.15) ;
             let base_y = center_y + wave_y;
 
             // Rainbow color per character

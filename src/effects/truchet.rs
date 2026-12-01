@@ -129,10 +129,10 @@ impl Effect for Truchet {
 
 /// Simple smooth 3D noise using layered sine waves (value noise approximation)
 fn smooth_noise(x: f64, y: f64, z: f64) -> f64 {
-    let v = (x * 1.0 + y * 1.7 + z * 0.3).sin() * 0.5
+    
+    (x * 1.0 + y * 1.7 + z * 0.3).sin() * 0.5
         + (x * 2.3 - y * 0.9 + z * 1.1).sin() * 0.25
-        + (x * 0.5 + y * 3.1 - z * 0.7).cos() * 0.25;
-    v
+        + (x * 0.5 + y * 3.1 - z * 0.7).cos() * 0.25
 }
 
 fn hsv_to_rgb(h: f64, s: f64, v: f64) -> (u8, u8, u8) {

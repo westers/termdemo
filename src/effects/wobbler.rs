@@ -51,7 +51,7 @@ impl Wobbler {
                 // Bold cross-grid lines
                 let grid_x = (nx * 5.0).rem_euclid(1.0);
                 let grid_y = (ny * 5.0).rem_euclid(1.0);
-                let on_grid = grid_x < 0.05 || grid_x > 0.95 || grid_y < 0.05 || grid_y > 0.95;
+                let on_grid = !(0.05..=0.95).contains(&grid_x) || !(0.05..=0.95).contains(&grid_y);
 
                 let (mut rr, mut gg, mut bb) = hsv_to_rgb(hue, 0.85, val);
                 if on_grid {

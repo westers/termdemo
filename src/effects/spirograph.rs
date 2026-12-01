@@ -53,7 +53,10 @@ impl Effect for Spirograph {
         let hf = h as f64;
         let cx = wf / 2.0;
         let cy = hf / 2.0;
-        let scale = cx.min(cy) * 0.85;
+        let scale = cx.min(cy) * 0.95;
+        // Stretch sideways a little on wide screens rather than leaving
+        // two thirds of the frame empty.
+        let scale_x = (scale * 1.5).min(cx * 0.92);
 
         // Fade existing canvas (darken by ~1% per frame)
         for c in self.canvas.iter_mut() {
@@ -102,7 +105,7 @@ impl Effect for Spirograph {
                 let nx = x / max_extent;
                 let ny = y / max_extent;
 
-                let px = cx + nx * scale;
+                let px = cx + nx * scale_x;
                 let py = cy + ny * scale;
 
                 let ix = px as i32;
@@ -117,7 +120,9 @@ impl Effect for Spirograph {
                         let sy = iy + dy;
                         if sx >= 0 && sx < w as i32 && sy >= 0 && sy < h as i32 {
                             let dist = ((dx * dx + dy * dy) as f64).sqrt();
-                            let intensity = (1.0 - dist / 2.0).max(0.0) * 0.05;
+                            // Mostly the centre pixel: wide soft dots smeared
+                            // the curves into a white blur
+                            let intensity = (1.0 - dist / 1.3).max(0.0) * 0.045;
                             let idx = (sy as u32 * w + sx as u32) as usize;
                             self.canvas[idx].0 = (self.canvas[idx].0 + cr * intensity).min(1.0);
                             self.canvas[idx].1 = (self.canvas[idx].1 + cg * intensity).min(1.0);

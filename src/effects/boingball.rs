@@ -95,7 +95,7 @@ impl Effect for BoingBall {
                 let gy = (y as f64 % grid_spacing) / grid_spacing;
                 for x in 0..w {
                     let gx = (x as f64 % grid_spacing) / grid_spacing;
-                    let on_line = gy < 0.06 || gy > 0.94 || gx < 0.06 || gx > 0.94;
+                    let on_line = !(0.06..=0.94).contains(&gy) || !(0.06..=0.94).contains(&gx);
                     pixels[row + x as usize] = if on_line { BG_LINE } else { BG_DARK };
                 }
             } else {
@@ -109,7 +109,7 @@ impl Effect for BoingBall {
                 for x in 0..w {
                     let wx = (x as f64 - wf * 0.5) * z * 0.3;
                     let gx = ((wx % floor_spacing) + floor_spacing) % floor_spacing / floor_spacing;
-                    let on_line = gz < 0.08 || gz > 0.92 || gx < 0.08 || gx > 0.92;
+                    let on_line = !(0.08..=0.92).contains(&gz) || !(0.08..=0.92).contains(&gx);
                     let base = if on_line { FLOOR_LINE } else { FLOOR };
                     pixels[row + x as usize] = (
                         (base.0 as f64 * fog) as u8,

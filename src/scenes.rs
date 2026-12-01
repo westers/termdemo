@@ -82,41 +82,44 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(Plasma::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Moire::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Kaleidoscope::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Shadebobs::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(CopperBars::new()))
             .with_duration(10.0)
             .with_transition(TransitionKind::WipeDown, 1.5),
-        Scene::new(Box::new(RasterBars::new()))
-            .with_duration(10.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CopperFlag::new()))
+        Scene::new(Box::new(Moire::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Iris, 1.5),
+        Scene::new(Box::new(Shadebobs::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
+        Scene::new(Box::new(RasterBars::new()))
+            .with_duration(10.0)
+            .with_transition(TransitionKind::Pixelate, 1.5),
+        Scene::new(Box::new(Kaleidoscope::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(KefrensBars::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(Truchet::new()))
             .with_duration(12.0)
+            .with_transition(TransitionKind::Iris, 1.5),
+        Scene::new(Box::new(CopperFlag::new()))
+            .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(Interference::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Pixelate, 1.5),
         // ACT 2 — Heat & Motion
         Scene::new(Box::new(Fire::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::WipeDown, 1.5),
+        Scene::new(Box::new(Tunnel::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Fade, 1.5),
         Scene::new(Box::new(Twister::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Tunnel::new()))
+            .with_transition(TransitionKind::Blocks, 1.5),
+        Scene::new(Box::new(Lightning::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Fade, 1.5),
         Scene::new(Box::new(DotTunnel::new()))
@@ -124,10 +127,7 @@ pub fn build_scenes() -> Vec<Scene> {
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(Rotozoom::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Lightning::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
+            .with_transition(TransitionKind::Iris, 1.5),
         Scene::new(Box::new(LavaLamp::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
@@ -135,73 +135,73 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(Starfield::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Fade, 1.5),
+        Scene::new(Box::new(DotSphere::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Pixelate, 1.5),
+        Scene::new(Box::new(FilledVector::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(Galaxy::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(DotSphere::new()))
+        Scene::new(Box::new(Phong::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Iris, 1.5),
+        Scene::new(Box::new(Lissajous3D::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(BoingBall::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(FilledVector::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Morph::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Pixelate, 1.5),
         Scene::new(Box::new(Glenz::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Lissajous3D::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(TorusKnot::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
-        Scene::new(Box::new(Wireframe::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Phong::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Chrome::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(KleinBottle::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(CubeField::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Wolfenstein::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Fade, 1.5),
-        Scene::new(Box::new(Raymarcher::new()))
+        Scene::new(Box::new(TorusKnot::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 2.0),
         Scene::new(Box::new(Terrain::new()))
             .with_duration(14.0)
+            .with_transition(TransitionKind::Iris, 2.0),
+        Scene::new(Box::new(Morph::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Dissolve, 1.5),
+        Scene::new(Box::new(Chrome::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Pixelate, 1.5),
+        Scene::new(Box::new(Wireframe::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Fade, 1.5),
+        Scene::new(Box::new(Wolfenstein::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Fade, 1.5),
+        Scene::new(Box::new(KleinBottle::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Blocks, 1.5),
+        Scene::new(Box::new(Raymarcher::new()))
+            .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 2.0),
         Scene::new(Box::new(VoxelLandscape::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
+            .with_transition(TransitionKind::Iris, 2.0),
         // ACT 4 — Fractals
         Scene::new(Box::new(Julia::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 2.0),
         Scene::new(Box::new(FractalZoom::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
+            .with_transition(TransitionKind::Pixelate, 2.0),
         Scene::new(Box::new(Sierpinski::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
+            .with_transition(TransitionKind::Blocks, 2.0),
         Scene::new(Box::new(Apollonian::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 2.0),
         Scene::new(Box::new(Attractor::new()))
             .with_duration(16.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
+            .with_transition(TransitionKind::Iris, 2.0),
         // ACT 5 — Simulations
         Scene::new(Box::new(Metaballs::new()))
             .with_duration(12.0)
@@ -209,30 +209,30 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(Voronoi::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(ReactionDiffusion::new()))
+        Scene::new(Box::new(CellularAutomata::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Pixelate, 1.5),
         Scene::new(Box::new(FluidSim::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(ClothSim::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Water::new()))
-            .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+        Scene::new(Box::new(ReactionDiffusion::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Iris, 1.5),
         Scene::new(Box::new(Fountain::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Fade, 1.5),
         Scene::new(Box::new(Boids::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(CellularAutomata::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+        Scene::new(Box::new(Water::new()))
+            .with_duration(12.0)
+            .with_transition(TransitionKind::Pixelate, 1.5),
         Scene::new(Box::new(GameOfLife::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Blocks, 1.5),
         // ACT 6 — Natural / Atmospheric
         Scene::new(Box::new(Aurora::new()))
             .with_duration(14.0)
@@ -240,40 +240,40 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(Rain::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
+        Scene::new(Box::new(Parallax::new()))
+            .with_duration(14.0)
+            .with_transition(TransitionKind::Iris, 2.0),
         Scene::new(Box::new(Snowfall::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
-        Scene::new(Box::new(Parallax::new()))
-            .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 2.0),
         Scene::new(Box::new(LSystem::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Pixelate, 1.5),
         Scene::new(Box::new(Neon::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Fade, 1.5),
         // ACT 7 — Retro / Text
         Scene::new(Box::new(Lens::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(BumpMapping::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(SineScroller::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Iris, 1.5),
         Scene::new(Box::new(Oscilloscope::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
         Scene::new(Box::new(PendulumWave::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Pixelate, 1.5),
         Scene::new(Box::new(Spirograph::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Fade, 1.5),
         Scene::new(Box::new(FlowField::new()))
             .with_duration(14.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Blocks, 1.5),
         Scene::new(Box::new(PixelSort::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Dissolve, 1.5),
@@ -282,7 +282,7 @@ pub fn build_scenes() -> Vec<Scene> {
             .with_transition(TransitionKind::Fade, 2.0),
         Scene::new(Box::new(Wobbler::new()))
             .with_duration(12.0)
-            .with_transition(TransitionKind::Dissolve, 1.5),
+            .with_transition(TransitionKind::Iris, 1.5),
         // FINALE
         Scene::new(Box::new(Fireworks::new()))
             .with_duration(14.0)

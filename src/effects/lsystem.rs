@@ -64,6 +64,7 @@ impl LSystem {
     }
 
     /// Draw a line into the pixel buffer with alpha blending.
+    #[allow(clippy::too_many_arguments)]
     fn draw_line(
         pixels: &mut [(u8, u8, u8)],
         w: usize,

@@ -92,7 +92,7 @@ impl Effect for TorusKnot {
                 let hue = (i as f64 / NUM_SAMPLES as f64 + t * 0.04) % 1.0;
 
                 if pass == 0 {
-                    let glow_size = ((persp * 2.5 * self.glow) as i32).max(2).min(5);
+                    let glow_size = ((persp * 2.5 * self.glow) as i32).clamp(2, 5);
                     let half = glow_size / 2;
                     let (cr, cg, cb) = hsv_to_rgb(hue, 0.7, depth * 0.3);
 
@@ -112,7 +112,7 @@ impl Effect for TorusKnot {
                         }
                     }
                 } else {
-                    let core_size = ((persp * 1.5 * self.glow) as i32).max(1).min(3);
+                    let core_size = ((persp * 1.5 * self.glow) as i32).clamp(1, 3);
                     let half = core_size / 2;
                     let (cr, cg, cb) = hsv_to_rgb(hue, 0.6, depth);
 

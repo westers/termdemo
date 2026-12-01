@@ -3,6 +3,9 @@ use std::f64::consts::PI;
 
 /// 16x16 map: 1 = wall, 0 = empty
 const MAP_SIZE: usize = 16;
+/// Brick courses up a wall, and bricks along one map cell.
+const BRICK_ROWS: f64 = 6.0;
+const BRICKS_PER_CELL: f64 = 3.0;
 #[rustfmt::skip]
 const MAP: [u8; MAP_SIZE * MAP_SIZE] = [
     1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
@@ -204,22 +207,38 @@ impl Effect for Wolfenstein {
             };
             let wall_x = wall_x - wall_x.floor();
 
-            // Simple vertical stripe pattern on walls
-            let stripe = if (wall_x * 8.0) as i32 % 2 == 0 {
-                1.0
-            } else {
-                0.85
-            };
-
-            let r = (base_color.0 * dist_factor * stripe).min(255.0) as u8;
-            let g = (base_color.1 * dist_factor * stripe).min(255.0) as u8;
-            let b = (base_color.2 * dist_factor * stripe).min(255.0) as u8;
+            // Brick texture. `wall_top` is the unclamped top of the strip,
+            // so the pattern stays put when a near wall runs off-screen.
+            let wall_top = hf / 2.0 - line_height / 2.0;
+            let cell = (map_x as u32).wrapping_mul(31).wrapping_add(map_y as u32);
 
             for y in draw_start..=draw_end {
                 if y < h {
+                    let v = ((y as f64 + 0.5 - wall_top) / line_height).clamp(0.0, 0.999);
+                    let course = (v * BRICK_ROWS) as u32;
+                    // Alternate courses are offset by half a brick
+                    let u = wall_x * BRICKS_PER_CELL + (course % 2) as f64 * 0.5;
+                    let in_mortar = u.fract() < 0.07 || (v * BRICK_ROWS).fract() < 0.14;
+                    let tone = if in_mortar {
+                        0.45
+                    } else {
+                        // Slight per-brick variation
+                        let brick = cell
+                            .wrapping_mul(131)
+                            .wrapping_add(course.wrapping_mul(17))
+                            .wrapping_add(u.floor() as u32)
+                            .wrapping_mul(2654435761);
+                        0.82 + (brick >> 24) as f64 / 255.0 * 0.3
+                    };
+                    let shade = dist_factor * tone;
+
                     let idx = (y * w + x) as usize;
                     if idx < pixels.len() {
-                        pixels[idx] = (r, g, b);
+                        pixels[idx] = (
+                            (base_color.0 * shade).min(255.0) as u8,
+                            (base_color.1 * shade).min(255.0) as u8,
+                            (base_color.2 * shade).min(255.0) as u8,
+                        );
                     }
                 }
             }

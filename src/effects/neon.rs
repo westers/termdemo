@@ -68,8 +68,8 @@ impl Neon {
             for x in 0..w {
                 let row = y as usize / brick_h;
                 let offset = if row % 2 == 0 { 0 } else { brick_w / 2 };
-                let bx = ((x as usize + offset) % brick_w) as usize;
-                let by = (y as usize % brick_h) as usize;
+                let bx = (x as usize + offset) % brick_w ;
+                let by = y as usize % brick_h ;
 
                 if bx == 0 || by == 0 {
                     bg[(y * w + x) as usize] = mortar;
@@ -148,9 +148,9 @@ impl Neon {
         for (ci, ch) in text.chars().enumerate() {
             let bmp = char_bitmap(ch);
             let ox = text_start_x + ci as f64 * (FONT_WIDTH as f64 + 1.0) * text_scale;
-            for row in 0..FONT_HEIGHT {
+            for (row, bits) in bmp.iter().enumerate().take(FONT_HEIGHT) {
                 for col in 0..FONT_WIDTH {
-                    if (bmp[row] >> (FONT_WIDTH - 1 - col)) & 1 == 1 {
+                    if (bits >> (FONT_WIDTH - 1 - col)) & 1 == 1 {
                         let px = ox + col as f64 * text_scale + text_scale * 0.5;
                         let py = text_start_y + row as f64 * text_scale + text_scale * 0.5;
                         text_pts.push((px, py));

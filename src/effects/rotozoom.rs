@@ -1,5 +1,8 @@
 use crate::effect::{Effect, ParamDesc};
 
+/// Side of one texture tile, in texture units (a power of two for XOR).
+const TILE: i64 = 64;
+
 pub struct Rotozoom {
     width: u32,
     height: u32,
@@ -41,8 +44,11 @@ impl Effect for Rotozoom {
         let angle = t * self.rotation_speed * 0.8;
         let zoom = 1.5 + (t * self.zoom_speed * 0.7).sin() * 1.2;
 
-        let cos_a = angle.cos() / zoom;
-        let sin_a = angle.sin() / zoom;
+        // Texture units per pixel, so the pattern looks the same at any
+        // terminal size: about three tiles across the short side at zoom 1.
+        let unit = TILE as f64 * 3.0 / (w.min(h) as f64).max(1.0);
+        let cos_a = angle.cos() / zoom * unit;
+        let sin_a = angle.sin() / zoom * unit;
 
         for y in 0..h {
             for x in 0..w {
@@ -53,14 +59,17 @@ impl Effect for Rotozoom {
                 let u = dx * cos_a + dy * sin_a;
                 let v = -dx * sin_a + dy * cos_a;
 
-                // XOR texture
-                let pattern = ((u.abs() as u32) & 255) ^ ((v.abs() as u32) & 255);
-                let normalized = pattern as f64 / 255.0;
+                // XOR texture, tiled every TILE units. Masking to the tile
+                // size uses the pattern's whole brightness range; the old
+                // 0..255 mask left it dim at normal zoom levels.
+                let tu = (u.floor() as i64).rem_euclid(TILE) as u32;
+                let tv = (v.floor() as i64).rem_euclid(TILE) as u32;
+                let normalized = (tu ^ tv) as f64 / (TILE - 1) as f64;
 
                 let (r, g, b) = hsv_to_rgb(
-                    (normalized + t * 0.2) % 1.0,
-                    0.8,
-                    normalized * 0.7 + 0.3,
+                    (normalized * 0.6 + t * 0.1) % 1.0,
+                    0.85,
+                    normalized * 0.8 + 0.2,
                 );
 
                 let idx = (y * w + x) as usize;

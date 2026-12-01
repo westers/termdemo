@@ -102,7 +102,7 @@ impl Effect for Parallax {
                     for x in 0..w {
                         let star_hash = hash_u32(x.wrapping_mul(7919).wrapping_add(y.wrapping_mul(104729)));
                         if star_hash % 800 == 0 {
-                            let brightness = (120 + (star_hash % 136) as u8).min(255);
+                            let brightness = 120 + (star_hash % 136) as u8 ;
                             // Twinkle
                             let twinkle = ((t * 2.0 + (star_hash % 100) as f64 * 0.37).sin() * 0.3 + 0.7).clamp(0.4, 1.0);
                             let b_val = (brightness as f64 * twinkle) as u8;

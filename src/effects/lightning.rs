@@ -68,7 +68,9 @@ impl Lightning {
                 .wrapping_mul(1000)
                 .wrapping_add(sub_seed.wrapping_mul(100))
                 .wrapping_add(i);
-            let jitter = Self::hash_f(seed) * width * 0.08;
+            // Each step drops about 3 px, so sideways jitter much beyond that
+            // turns the bolt into a horizontal scribble.
+            let jitter = Self::hash_f(seed) * width * 0.035;
             cx += jitter;
             cy += step_y;
 
@@ -166,14 +168,14 @@ impl Effect for Lightning {
         let hf = h as f64;
 
         // Determine lightning strike timing
-        let strike_interval = 2.5 / self.frequency;
+        let strike_interval = 1.6 / self.frequency;
         let strike_index = (t / strike_interval).floor() as u32;
         let strike_phase = (t / strike_interval).fract();
         let time_since_strike = strike_phase * strike_interval;
 
         // Flash and afterglow
         let flash_duration = 0.15;
-        let glow_duration = 0.5;
+        let glow_duration = 0.8;
         let flash_alpha = if time_since_strike < flash_duration {
             1.0 - (time_since_strike / flash_duration) * 0.3
         } else if time_since_strike < flash_duration + glow_duration {
@@ -189,6 +191,23 @@ impl Effect for Lightning {
             0.0
         };
 
+        // Sheet lightning: between strikes, patches of cloud light up from
+        // within, so the sky is never simply dark and still.
+        let sheet_period = 0.45;
+        let sheet_seed = Self::hash(
+            ((t / sheet_period).floor() as u32)
+                .wrapping_mul(31337)
+                .wrapping_add(self.seed_offset),
+        );
+        let sheet_strength = if Self::hash_u(sheet_seed) < 0.5 {
+            let fade = 1.0 - (t / sheet_period).fract();
+            fade * fade * (0.5 + 0.5 * Self::hash_u(sheet_seed.wrapping_add(3)))
+        } else {
+            0.0
+        };
+        let sheet_x = Self::hash_u(sheet_seed.wrapping_add(1));
+        let sheet_y = Self::hash_u(sheet_seed.wrapping_add(2)) * 0.35;
+
         // Draw stormy background with clouds
         for y in 0..h {
             let yf = y as f64 / hf;
@@ -203,11 +222,20 @@ impl Effect for Lightning {
                 // Cloud texture (more prominent in upper half)
                 let cloud = Self::cloud_noise(xf * 6.0, yf * 4.0, t);
                 let cloud_factor = (1.0 - yf * 1.2).clamp(0.0, 1.0);
-                let cloud_brightness = cloud * cloud_factor * 30.0;
+                let cloud_brightness = cloud * cloud_factor * 45.0;
 
-                let r = base_r + cloud_brightness + bg_flash * 200.0;
-                let g = base_g + cloud_brightness + bg_flash * 200.0;
-                let b = base_b + cloud_brightness * 1.2 + bg_flash * 220.0;
+                let sheet = if sheet_strength > 0.0 {
+                    let dx = (xf - sheet_x) * 2.2;
+                    let dy = (yf - sheet_y) * 3.0;
+                    let falloff = (-(dx * dx + dy * dy) * 5.0).exp();
+                    sheet_strength * falloff * (0.35 + 0.65 * cloud) * cloud_factor * 150.0
+                } else {
+                    0.0
+                };
+
+                let r = base_r + cloud_brightness + bg_flash * 200.0 + sheet * 0.75;
+                let g = base_g + cloud_brightness + bg_flash * 200.0 + sheet * 0.75;
+                let b = base_b + cloud_brightness * 1.2 + bg_flash * 220.0 + sheet;
 
                 let idx = (y * w + x) as usize;
                 pixels[idx] = (
@@ -223,7 +251,7 @@ impl Effect for Lightning {
             let strike_seed = Self::hash(strike_index.wrapping_mul(7919).wrapping_add(self.seed_offset));
 
             // Main bolt: top-center to random bottom point
-            let start_x = wf * 0.5 + Self::hash_f(strike_seed) * wf * 0.15;
+            let start_x = wf * 0.5 + Self::hash_f(strike_seed) * wf * 0.2;
             let end_x = wf * 0.2 + Self::hash_u(strike_seed.wrapping_add(1)) * wf * 0.6;
             let _ = end_x; // Target is implicit in the bolt generation
 

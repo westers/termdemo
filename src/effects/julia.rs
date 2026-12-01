@@ -41,9 +41,13 @@ impl Effect for Julia {
         let max_iter = self.max_iter;
         let s = self.morph_speed;
 
-        // c parameter traces an interesting path
-        let c_re = 0.35 * (t * s * 0.2).cos() - 0.1 * (t * s * 0.15).sin();
-        let c_im = 0.35 * (t * s * 0.2).sin() + 0.1 * (t * s * 0.3).cos();
+        // c circles just outside the Mandelbrot set's main body, where the
+        // Julia sets are intricate (dendrites, spirals, dust). A path well
+        // inside it, as before, only ever gives smooth filled blobs.
+        let a = t * s * 0.25 + 0.6;
+        let radius = 0.7885 + 0.02 * (t * s * 0.11).sin();
+        let c_re = radius * a.cos();
+        let c_im = radius * a.sin();
 
         let view = 1.5;
 
@@ -82,7 +86,9 @@ impl Effect for Julia {
                     };
 
                     let hue = (smooth * 0.03 + t * 0.05) % 1.0;
-                    pixels[idx] = hsv_to_rgb(hue, 0.85, 1.0);
+                    // Darken the far exterior so the set's edge stands out
+                    let value = (0.25 + smooth * 0.08).min(1.0);
+                    pixels[idx] = hsv_to_rgb(hue, 0.85, value);
                 }
             }
         }

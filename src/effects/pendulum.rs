@@ -91,6 +91,7 @@ impl PendulumWave {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_line(
         pixels: &mut [(u8, u8, u8)],
         w: u32,
@@ -149,7 +150,7 @@ impl Effect for PendulumWave {
             return;
         }
         let pivot_y = h as f64 * 0.08;
-        let max_length = h as f64 * 0.75;
+        let max_length = h as f64 * 0.86;
         let spacing = w as f64 / (n + 1) as f64;
         let t = t * self.speed;
 
@@ -178,8 +179,10 @@ impl Effect for PendulumWave {
             let omega = 2.0 * PI / period;
 
             // Pendulum length determines max swing arc
-            let length = max_length * (0.5 + 0.5 * (i as f64 / n as f64));
-            let max_angle = PI * 0.3;
+            let length = max_length * (0.55 + 0.45 * (i as f64 / n as f64));
+            // A modest arc keeps the wave shape readable; wider swings just
+            // tangle the strings together.
+            let max_angle = PI * 0.11;
 
             // Draw motion trail (a few ghost positions)
             for ghost in 1..=4 {
@@ -219,7 +222,7 @@ impl Effect for PendulumWave {
             Self::draw_line(pixels, w, h, px, pivot_y, bob_x, bob_y, (80, 80, 100));
 
             // Draw bob
-            let bob_radius = 4.0_f64.min(spacing * 0.3);
+            let bob_radius = (h as f64 * 0.04).clamp(2.0, 6.0).min(spacing * 0.45);
             Self::draw_filled_circle(pixels, w, h, bob_x, bob_y, bob_radius, color);
 
             // Highlight on the bob

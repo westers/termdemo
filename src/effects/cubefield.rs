@@ -74,6 +74,7 @@ fn project(
 }
 
 /// Draw a line in the pixel buffer
+#[allow(clippy::too_many_arguments)]
 fn draw_line(
     pixels: &mut [(u8, u8, u8)],
     w: u32,
@@ -168,10 +169,15 @@ fn fill_quad(
     }
 }
 
+type Point = (f64, f64);
+type Rgb = (u8, u8, u8);
+
 struct CubeData {
     center_z: f64,
-    faces: Vec<([(f64, f64); 4], (u8, u8, u8))>,
-    edges: Vec<((f64, f64), (f64, f64), (u8, u8, u8))>,
+    /// Projected quads with their fill colour.
+    faces: Vec<([Point; 4], Rgb)>,
+    /// Projected line segments with their colour.
+    edges: Vec<(Point, Point, Rgb)>,
 }
 
 impl Effect for CubeField {
@@ -224,7 +230,7 @@ impl Effect for CubeField {
             let ry = wy - cam_y;
             let rz = wz_rel;
 
-            if rz < NEAR_Z || rz > FAR_Z {
+            if !(NEAR_Z..=FAR_Z).contains(&rz) {
                 continue;
             }
 

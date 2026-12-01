@@ -38,13 +38,13 @@ impl Fire {
         for window in control_points.windows(2) {
             let (i0, c0) = window[0];
             let (i1, c1) = window[1];
-            for i in i0..=i1 {
+            for (i, slot) in palette.iter_mut().enumerate().take(i1 + 1).skip(i0) {
                 let t = if i1 == i0 {
                     0.0
                 } else {
                     (i - i0) as f64 / (i1 - i0) as f64
                 };
-                palette[i] = (
+                *slot = (
                     (c0.0 as f64 + (c1.0 as f64 - c0.0 as f64) * t) as u8,
                     (c0.1 as f64 + (c1.1 as f64 - c0.1 as f64) * t) as u8,
                     (c0.2 as f64 + (c1.2 as f64 - c0.2 as f64) * t) as u8,

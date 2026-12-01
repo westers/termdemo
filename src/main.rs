@@ -3,6 +3,7 @@ mod effect;
 mod effects;
 mod framebuffer;
 mod input;
+mod parallel;
 mod scene;
 mod scenes;
 mod sequencer;
@@ -16,13 +17,14 @@ use std::time::Duration;
 use crossterm::cursor::Show;
 use crossterm::execute;
 use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+    disable_raw_mode, enable_raw_mode, BeginSynchronizedUpdate, EndSynchronizedUpdate,
+    EnterAlternateScreen, LeaveAlternateScreen,
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 
 use app::{App, Mode};
-use framebuffer::HalfBlockWidget;
+use framebuffer::{ColorMode, HalfBlockWidget};
 use scene::Scene;
 use scenes::{build_scenes, find_scene};
 use sequencer::Sequencer;
@@ -39,6 +41,8 @@ Options:
                           of a name, or its number in the running order
   -l, --list              List all effects and exit
       --seed <N>          Seed for the per-effect randomisation
+      --colors <MODE>     auto (default), truecolor, or 256 for terminals
+                          without 24-bit colour
   -h, --help              Print this help
   -V, --version           Print the version
 
@@ -50,6 +54,8 @@ struct Options {
     interactive: bool,
     seed: Option<u64>,
     start: Option<usize>,
+    /// `None` means detect from the environment.
+    colors: Option<ColorMode>,
 }
 
 enum Command {
@@ -63,6 +69,7 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
         interactive: false,
         seed: None,
         start: None,
+        colors: None,
     };
 
     let mut it = args.iter();
@@ -89,6 +96,20 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
                 opts.seed = Some(value.parse::<u64>().map_err(|_| {
                     format!("--seed must be a non-negative integer, got '{}'", value)
                 })?);
+            }
+            "--colors" => {
+                let value = it.next().ok_or("--colors needs auto, truecolor or 256")?;
+                opts.colors = match value.as_str() {
+                    "auto" => None,
+                    "truecolor" | "24bit" => Some(ColorMode::TrueColor),
+                    "256" => Some(ColorMode::Indexed256),
+                    other => {
+                        return Err(format!(
+                            "--colors must be auto, truecolor or 256, got '{}'",
+                            other
+                        ))
+                    }
+                };
             }
             "-e" | "--effect" => {
                 let value = it.next().ok_or("--effect needs a name or number")?;
@@ -176,6 +197,7 @@ fn run(
         seq.held = true;
     }
     let mut app = App::new(seq, mode);
+    let color_mode = opts.colors.unwrap_or_else(ColorMode::detect);
 
     let size = terminal.size()?;
     let fb_width = size.width as u32;
@@ -204,13 +226,24 @@ fn run(
             app.update();
 
             let show_hud = app.show_hud;
+            // Ask the terminal to present the frame in one go. Terminals
+            // that support synchronized output stop tearing mid-frame;
+            // the rest ignore the request.
+            execute!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
             terminal.draw(|frame| {
                 let area = frame.size();
-                frame.render_widget(HalfBlockWidget { framebuffer: &app.fb }, area);
+                frame.render_widget(
+                    HalfBlockWidget {
+                        framebuffer: &app.fb,
+                        color_mode,
+                    },
+                    area,
+                );
                 if show_hud {
                     frame.render_widget(HudWidget { app: &app }, area);
                 }
             })?;
+            execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
         }
 
         // Frame pacing

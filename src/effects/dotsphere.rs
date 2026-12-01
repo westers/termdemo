@@ -78,7 +78,9 @@ impl Effect for DotSphere {
 
         let cx = w as f64 / 2.0;
         let cy = h as f64 / 2.0;
-        let radius = cx.min(cy) * 0.7;
+        let radius = cx.min(cy) * 0.95;
+        // Dots grow with the screen so the sphere does not thin out
+        let dot_scale = (cx.min(cy) / 40.0).round().max(1.0) as i32;
 
         for point in &self.points {
             // Rotate Y then X
@@ -89,10 +91,6 @@ impl Effect for DotSphere {
             let y2 = y1 * cos_x - z1 * sin_x;
             let z2 = y1 * sin_x + z1 * cos_x;
 
-            // Back-face cull
-            if z2 < -0.1 {
-                continue;
-            }
 
             // Perspective projection
             let camera_z = 3.0;
@@ -101,14 +99,21 @@ impl Effect for DotSphere {
             let sy = cy + y2 * radius * persp;
 
             // Brightness by z (closer = brighter)
-            let brightness = (0.3 + z2 * 0.7).clamp(0.2, 1.0);
+            // The far hemisphere stays visible but dim, which reads as depth
+            let brightness = (0.35 + z2 * 0.65).clamp(0.12, 1.0);
 
             // Hue from original y position + time offset
             let hue = (point.y * 0.5 + 0.5 + t * 0.1) % 1.0;
             let (cr, cg, cb) = hsv_to_rgb(hue, 0.8, brightness);
 
             // Dot size 1–2 px based on depth
-            let dot_size = if z2 > 0.5 { 2 } else { 1 };
+            let dot_size = if z2 > 0.5 {
+                dot_scale + 1
+            } else if z2 > -0.2 {
+                dot_scale
+            } else {
+                (dot_scale - 1).max(1)
+            };
 
             for dy in 0..dot_size {
                 for dx in 0..dot_size {

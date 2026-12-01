@@ -2,10 +2,12 @@ use crate::effect::{Effect, ParamDesc};
 use std::f64::consts::TAU;
 
 const NUM_RINGS: usize = 32;
-const DOTS_PER_RING: usize = 20;
+const DOTS_PER_RING: usize = 24;
 const RING_SPACING: f64 = 1.5;
 const TUNNEL_RADIUS: f64 = 1.2;
 const CAMERA_Z: f64 = 2.0;
+/// How far toward the camera a ring travels before it recycles to the back.
+const NEAR_Z: f64 = 1.5;
 
 pub struct DotTunnel {
     width: u32,
@@ -71,7 +73,9 @@ impl Effect for DotTunnel {
 
         let cx = w as f64 / 2.0;
         let cy = h as f64 / 2.0;
-        let scale = cx.min(cy) * 0.8;
+        // Sized from the long side so the nearest rings leave the screen
+        // instead of the whole tunnel sitting in the middle third.
+        let scale = cx.max(cy) * 0.55;
         let t_speed = t * self.speed;
 
         // The tunnel moves toward the viewer: rings advance along Z
@@ -93,7 +97,7 @@ impl Effect for DotTunnel {
             // Z position of this ring: starts far away, moves toward viewer
             let base_z = ring as f64 * RING_SPACING - cycle_offset;
             // Wrap around so rings recycle
-            let z = ((base_z % cycle_len) + cycle_len) % cycle_len - 0.5;
+            let z = ((base_z % cycle_len) + cycle_len) % cycle_len - NEAR_Z;
 
             // Skip dots that are behind the camera
             if z < -CAMERA_Z * 0.8 {
@@ -134,7 +138,7 @@ impl Effect for DotTunnel {
 
             // Dot radius: closer = larger
             let persp = CAMERA_Z / (CAMERA_Z + dot.z);
-            let radius = (persp * 3.5).max(0.5);
+            let radius = (persp * 2.2).clamp(0.5, 5.0);
 
             // Color: each ring has a different hue, cycling with time
             let hue = (dot.ring_idx as f64 / NUM_RINGS as f64 + t_speed * 0.05) % 1.0;

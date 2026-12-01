@@ -115,11 +115,10 @@ impl Effect for Boids {
             let mut coh_y = 0.0;
             let mut neighbors = 0u32;
 
-            for j in 0..n {
+            for (j, &(ox, oy, ovx, ovy)) in positions.iter().enumerate() {
                 if i == j {
                     continue;
                 }
-                let (ox, oy, ovx, ovy) = positions[j];
                 let dx = ox - bx;
                 let dy = oy - by;
                 let dist_sq = dx * dx + dy * dy;

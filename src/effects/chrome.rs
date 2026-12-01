@@ -176,7 +176,7 @@ impl Effect for Chrome {
         let cam_pos = [0.0_f64, 0.0, -3.5];
         let cam_dist_sq = dot3(cam_pos, cam_pos);
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             let ny = -(y as f64 / hf * 2.0 - 1.0);
             for x in 0..w {
                 let nx = (x as f64 / wf * 2.0 - 1.0) * aspect;
@@ -214,11 +214,9 @@ impl Effect for Chrome {
                     total += d;
                 }
 
-                let idx = (y * w + x) as usize;
-
                 if !hit {
                     let (r, g, b) = sample_env(rd, t, sun_dir);
-                    pixels[idx] = (
+                    row[x as usize] = (
                         (r.clamp(0.0, 1.0) * 255.0) as u8,
                         (g.clamp(0.0, 1.0) * 255.0) as u8,
                         (b.clamp(0.0, 1.0) * 255.0) as u8,
@@ -239,17 +237,17 @@ impl Effect for Chrome {
 
                 // Fresnel-ish edge tint for that polished metal look
                 let fres = (1.0 + v_dot_n).powf(3.0).clamp(0.0, 1.0);
-                er = er * (0.85 + fres * 0.15);
-                eg = eg * (0.85 + fres * 0.15);
+                er *= 0.85 + fres * 0.15 ;
+                eg *= 0.85 + fres * 0.15 ;
                 eb = eb * (0.85 + fres * 0.15) + fres * 0.10;
 
-                pixels[idx] = (
+                row[x as usize] = (
                     (er.clamp(0.0, 1.0) * 255.0) as u8,
                     (eg.clamp(0.0, 1.0) * 255.0) as u8,
                     (eb.clamp(0.0, 1.0) * 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

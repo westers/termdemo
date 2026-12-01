@@ -3,6 +3,8 @@ use rand::rngs::StdRng;
 use rand::Rng;
 
 const POINTS_PER_FRAME: usize = 4000;
+/// Light added to the canvas per plotted point.
+const DEPOSIT: f64 = 0.3;
 
 #[derive(Copy, Clone)]
 enum Kind {
@@ -77,9 +79,9 @@ impl Attractor {
     fn projection(&self) -> (f64, f64, f64, [f64; 3]) {
         // (scale, center_offset_y, camera_z, color_seed)
         match self.kind {
-            Kind::Aizawa => (1.0, 0.0, 4.0, [0.55, 0.85, 1.0]),
-            Kind::Lorenz => (0.04, -0.5, 5.0, [1.0, 0.55, 0.25]),
-            Kind::Thomas => (0.18, 0.0, 5.0, [0.6, 1.0, 0.7]),
+            Kind::Aizawa => (0.56, 0.0, 4.0, [0.55, 0.85, 1.0]),
+            Kind::Lorenz => (0.033, 0.0, 5.0, [1.0, 0.55, 0.25]),
+            Kind::Thomas => (0.22, 0.0, 5.0, [0.6, 1.0, 0.7]),
         }
     }
 }
@@ -187,20 +189,23 @@ impl Effect for Attractor {
 
             // Hue cycles along the orbit's parameter
             let progress = (i as f64 / POINTS_PER_FRAME as f64 + t * 0.02) % 1.0;
-            let (hr, hg, hb) = hsv_to_rgb_f(progress, 0.45, 1.0);
+            let (hr, hg, hb) = hsv_to_rgb_f(progress, 0.8, 1.0);
             let bright = (0.55 + 0.45 * persp).clamp(0.3, 1.4);
 
             let c = &mut self.canvas[idx];
-            c.0 += (base_col[0] * 0.5 + hr * 0.5) * bright * 0.7;
-            c.1 += (base_col[1] * 0.5 + hg * 0.5) * bright * 0.7;
-            c.2 += (base_col[2] * 0.5 + hb * 0.5) * bright * 0.7;
+            c.0 += (base_col[0] * 0.5 + hr * 0.5) * bright * DEPOSIT;
+            c.1 += (base_col[1] * 0.5 + hg * 0.5) * bright * DEPOSIT;
+            c.2 += (base_col[2] * 0.5 + hb * 0.5) * bright * DEPOSIT;
         }
 
         // Tone-map canvas to pixels
         for (px, c) in pixels.iter_mut().zip(self.canvas.iter()) {
-            let r = (c.0 / (1.0 + c.0)).clamp(0.0, 1.0);
-            let g = (c.1 / (1.0 + c.1)).clamp(0.0, 1.0);
-            let b = (c.2 / (1.0 + c.2)).clamp(0.0, 1.0);
+            // Compress by the brightest channel and scale all three alike.
+            // Compressing each channel on its own pushes dense regions to
+            // pure white and loses the colour.
+            let peak = c.0.max(c.1).max(c.2);
+            let k = if peak > 0.0 { 1.0 / (1.0 + peak) } else { 0.0 };
+            let (r, g, b) = (c.0 * k, c.1 * k, c.2 * k);
             *px = (
                 (r * 255.0) as u8,
                 (g * 255.0) as u8,

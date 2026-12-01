@@ -63,7 +63,7 @@ impl Effect for CopperFlag {
 
             // Normalized position within the flag vertically
             let flag_v = (fy - flag_top) / flag_height;
-            if flag_v < 0.0 || flag_v > 1.0 {
+            if !(0.0..=1.0).contains(&flag_v) {
                 continue;
             }
 
@@ -84,7 +84,7 @@ impl Effect for CopperFlag {
                 let fx = x as f64;
 
                 let flag_u = (fx - row_left) / row_width;
-                if flag_u < 0.0 || flag_u > 1.0 {
+                if !(0.0..=1.0).contains(&flag_u) {
                     continue;
                 }
 

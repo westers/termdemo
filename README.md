@@ -1,6 +1,6 @@
 # termdemo
 
-A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU, and nothing to install beyond a terminal emulator.
+A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU (the heaviest effects spread across CPU cores instead), and nothing to install beyond a terminal emulator.
 
 ![Sixteen of the effects](docs/screenshot.png)
 
@@ -34,6 +34,7 @@ cargo run --release -- --interactive
 | `-e`, `--effect <NAME\|N>` | Start on one effect and hold it until you move on |
 | `-l`, `--list` | List all effects and exit |
 | `--seed <N>` | Seed for the per-effect randomisation (the seed in use is printed on exit) |
+| `--colors <MODE>` | `auto` (default), `truecolor`, or `256` for terminals without 24-bit colour |
 | `-h`, `--help` | Show usage |
 | `-V`, `--version` | Show the version |
 
@@ -57,7 +58,7 @@ cargo run --release -- --interactive
 ## Requirements
 
 - Rust 1.74 or newer
-- A terminal with true-color (24-bit) support
+- A terminal with true-color (24-bit) support. Without it, run with `--colors 256` for an approximation in the 256-colour palette (chosen automatically in older macOS Terminal.app)
 - Recommended: 80x24 minimum, larger terminals look better
 
 Frame rate depends on terminal size and on how fast your terminal emulator draws. The heaviest effects (Raymarcher, Aurora, Fractal Zoom) can drop below 60fps in a very large window; the HUD (`h`) shows the current rate.
@@ -72,37 +73,37 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Sum of several sine waves over (x, y, t) mapped through HSV; classic fragment-shader-style per-pixel evaluation.
 **Heritage** -- The quintessential demoscene effect, popularized on the Amiga in the late 1980s. Every demo group had their own variant.
 
-#### 2. Moire
+#### 2. Copper Bars
+**Technique** -- Horizontal gradient bars at sine-modulated vertical positions, additively blended.
+**Heritage** -- Named after the Amiga's Copper coprocessor, which could change palette registers mid-scanline. A defining visual of the Amiga demoscene.
+
+#### 3. Moire
 **Technique** -- Two overlapping concentric circle patterns at slightly different frequencies produce shimmering interference fringes.
 **Heritage** -- Named after the French textile weaving technique; a staple of early computer graphics demonstrations.
-
-#### 3. Kaleidoscope
-**Technique** -- Polar-coordinate fold (mod by `2π/n`) reflects a procedural source pattern across `n` axes of symmetry.
-**Heritage** -- Emulates the optical toy invented by David Brewster in 1816.
 
 #### 4. Shadebobs
 **Technique** -- Additive light blobs traced into a persistent canvas along Lissajous-like paths, leaving glowing trails.
 **Heritage** -- A signature effect of early-1990s Amiga demos, exploiting the blitter for fast screen compositing.
 
-#### 5. Copper Bars
-**Technique** -- Horizontal gradient bars at sine-modulated vertical positions, additively blended.
-**Heritage** -- Named after the Amiga's Copper coprocessor, which could change palette registers mid-scanline. A defining visual of the Amiga demoscene.
-
-#### 6. Raster Bars
+#### 5. Raster Bars
 **Technique** -- Per-scanline color manipulation with continuous palette interpolation across the full frame.
 **Heritage** -- Originally a C64 technique using raster interrupts to change border and background colors mid-scanline.
 
-#### 7. Copper Flag
-**Technique** -- Copper-bar palette with sine-wave horizontal displacement of each scanline, creating a waving cloth.
-**Heritage** -- Combines the copper-bar color trick with cloth-like wave animation.
+#### 6. Kaleidoscope
+**Technique** -- Polar-coordinate fold (mod by `2π/n`) reflects a procedural source pattern across `n` axes of symmetry.
+**Heritage** -- Emulates the optical toy invented by David Brewster in 1816.
 
-#### 8. Kefrens Bars
+#### 7. Kefrens Bars
 **Technique** -- Vertical bars rendered with per-row horizontal offset, producing an interleaved weaving curtain.
 **Heritage** -- Named after the legendary Danish demo group Kefrens, whose Amiga demos made this iconic.
 
-#### 9. Truchet
+#### 8. Truchet
 **Technique** -- Grid of randomly oriented quarter-circle tiles whose endpoints align across cell boundaries to produce flowing maze-like patterns.
 **Heritage** -- Based on tilework by Sebastien Truchet (1704); rediscovered by Cyril Stanley Smith in 1987.
+
+#### 9. Copper Flag
+**Technique** -- Copper-bar palette with sine-wave horizontal displacement of each scanline, creating a waving cloth.
+**Heritage** -- Combines the copper-bar color trick with cloth-like wave animation.
 
 #### 10. Interference
 **Technique** -- Sum of two radial cosine waves from separate point sources, producing high-contrast bright/dark fringes.
@@ -114,25 +115,25 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Each pixel is replaced by a weighted average of the three pixels below it, multiplied by a cooling factor; hot embers are seeded along the bottom row each frame.
 **Heritage** -- A defining real-time effect of early-1990s PC demos, with variants on every platform.
 
-#### 12. Twister
-**Technique** -- A rotating rectangular bar drawn as horizontal bands, each at a sine-displaced x position; only 1D math per scanline.
-**Heritage** -- A signature effect of 1990s Amiga and PC demos.
-
-#### 13. Tunnel
+#### 12. Tunnel
 **Technique** -- Polar (angle, distance) lookup tables precomputed once; each frame texture-samples a procedural pattern with time offset.
 **Heritage** -- First popularized in PC demos around 1993; became one of the most recognizable demoscene effects.
 
-#### 14. Dot Tunnel
+#### 13. Twister
+**Technique** -- A rotating rectangular bar drawn as horizontal bands, each at a sine-displaced x position; only 1D math per scanline.
+**Heritage** -- A signature effect of 1990s Amiga and PC demos.
+
+#### 14. Lightning
+**Technique** -- Recursive midpoint displacement generates jagged bolt paths; flash illumination is a uniform brightness boost on strike events.
+**Heritage** -- The midpoint-displacement technique was borrowed from fractal terrain generation.
+
+#### 15. Dot Tunnel
 **Technique** -- Concentric rings of dots projected through a perspective transform with z animated to simulate forward motion.
 **Heritage** -- A lighter variant of the solid tunnel, popular on 8-bit and 16-bit platforms where fill rate was limited.
 
-#### 15. Rotozoom
+#### 16. Rotozoom
 **Technique** -- Inverse 2D affine transform per pixel: each screen point maps to rotated, scaled source coordinates.
 **Heritage** -- A staple of the Amiga and Atari ST demoscenes.
-
-#### 16. Lightning
-**Technique** -- Recursive midpoint displacement generates jagged bolt paths; flash illumination is a uniform brightness boost on strike events.
-**Heritage** -- The midpoint-displacement technique was borrowed from fractal terrain generation.
 
 #### 17. Lava Lamp
 **Technique** -- Metaball implicit field (sum of inverse-distance-squared blobs) thresholded with warm color mapping; blobs drift on slow sinusoids.
@@ -144,69 +145,69 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- 3D point cloud whose z perpetually decreases toward the camera; perspective division yields warp lines.
 **Heritage** -- One of the very first demo effects, dating back to the C64 era.
 
-#### 19. Galaxy
-**Technique** -- Particle system on logarithmic-spiral arms with random scatter, rendered as additive blobs.
-**Heritage** -- Inspired by density-wave theory explaining real galactic structure.
-
-#### 20. Dot Sphere
+#### 19. Dot Sphere
 **Technique** -- Points distributed on a unit sphere via the Fibonacci spiral method, rotated and projected with depth-based brightness.
 **Heritage** -- Descended from dot-based 3D effects on 8-bit platforms.
 
-#### 21. Boing Ball
-**Technique** -- A textured sphere with red/white meridian quadrants, bouncing under gravity in a purple grid room with shadow projection.
-**Heritage** -- The iconic 1984 Amiga Boing Ball demo that introduced the platform at CES and became its unofficial mascot.
-
-#### 22. Filled Vector
+#### 20. Filled Vector
 **Technique** -- Flat-shaded rotating icosahedron with painter's-algorithm depth sorting and per-face Lambertian shading.
 **Heritage** -- Represents the leap from wireframe to solid 3D in demos circa 1990-1992.
 
-#### 23. Morph
-**Technique** -- Linear interpolation of corresponding vertex pairs between sphere, cube, and torus point clouds, with rotating projection.
-**Heritage** -- 3D morphing went mainstream in films like Terminator 2 (1991) and quickly became a demo staple.
+#### 21. Galaxy
+**Technique** -- Particle system on logarithmic-spiral arms with random scatter, rendered as additive blobs.
+**Heritage** -- Inspired by density-wave theory explaining real galactic structure.
 
-#### 24. Glenz
-**Technique** -- Transparent overlapping convex polyhedra rendered with additive blending and no depth sort.
-**Heritage** -- Named after the "Glenz vector" style popularized by Future Crew in landmark PC demos like Second Reality (1993).
-
-#### 25. Lissajous 3D
-**Technique** -- 3D parametric curve from three orthogonal sines with non-commensurate frequencies, accumulated into a fading trail.
-**Heritage** -- Studied in 1857 by Jules Antoine Lissajous using tuning forks and mirrors.
-
-#### 26. Torus Knot
-**Technique** -- A (p, q) torus-knot parametric curve sampled densely and projected with perspective; rendered as a glowing two-pass dot trail.
-**Heritage** -- Studied in mathematical knot theory; common in 2000s demos and screensavers.
-
-#### 27. Wireframe
-**Technique** -- 3D model rotation with back-face culling and Bresenham-drawn edges.
-**Heritage** -- The original mode of real-time 3D graphics, dating to Ivan Sutherland's Sketchpad (1963).
-
-#### 28. Phong
+#### 22. Phong
 **Technique** -- SDF ray-march of a single torus shaded with per-pixel ambient + Lambertian diffuse + Blinn-Phong specular and a rim term; material hue cycles slowly.
 **Heritage** -- Phong illumination was published by Bui Tuong Phong in 1975 and remained the default real-time shading model for two decades. The "shiny spinning teapot/torus" was a demoscene status symbol of 3D rendering ability.
 
-#### 29. Chrome
+#### 23. Lissajous 3D
+**Technique** -- 3D parametric curve from three orthogonal sines with non-commensurate frequencies, accumulated into a fading trail.
+**Heritage** -- Studied in 1857 by Jules Antoine Lissajous using tuning forks and mirrors.
+
+#### 24. Boing Ball
+**Technique** -- A textured sphere with red/white meridian quadrants, bouncing under gravity in a purple grid room with shadow projection.
+**Heritage** -- The iconic 1984 Amiga Boing Ball demo that introduced the platform at CES and became its unofficial mascot.
+
+#### 25. Glenz
+**Technique** -- Transparent overlapping convex polyhedra rendered with additive blending and no depth sort.
+**Heritage** -- Named after the "Glenz vector" style popularized by Future Crew in landmark PC demos like Second Reality (1993).
+
+#### 26. Cube Field
+**Technique** -- Flying through an infinite grid of flat-shaded cubes; each cube z-fades into fog as the viewer position advances along z.
+**Heritage** -- Inspired by the Flash game "Cubefield" (2006), adapted as a demoscene fly-through.
+
+#### 27. Torus Knot
+**Technique** -- A (p, q) torus-knot parametric curve sampled densely and projected with perspective; rendered as a glowing two-pass dot trail.
+**Heritage** -- Studied in mathematical knot theory; common in 2000s demos and screensavers.
+
+#### 28. Terrain
+**Technique** -- Heightmap flyover via column-based raycasting (the "Voxel Space" algorithm).
+**Heritage** -- Inspired by the Comanche engine (NovaLogic, 1992), which rendered voxel landscapes in real-time on 386 PCs.
+
+#### 29. Morph
+**Technique** -- Linear interpolation of corresponding vertex pairs between sphere, cube, and torus point clouds, with rotating projection.
+**Heritage** -- 3D morphing went mainstream in films like Terminator 2 (1991) and quickly became a demo staple.
+
+#### 30. Chrome
 **Technique** -- Same SDF torus, but lit purely by environment-mapped reflection (procedural sky gradient + sun + warm checker ground), sampled by the reflection vector with a Fresnel edge tint.
 **Heritage** -- Chrome objects were demoscene flexes throughout the 1990s -- they signaled that the coder had real-time normal computation and texture sampling working at full speed.
 
-#### 30. Klein Bottle
-**Technique** -- Figure-8 immersion of the Klein bottle parameterized over (u, v); 90×30 surface samples drawn with two-pass glow + bright dots, full 3D rotation.
-**Heritage** -- The Klein bottle (Felix Klein, 1882) is a non-orientable closed surface that cannot be embedded in 3D space without self-intersection -- a topology curiosity that has fascinated mathematicians and graphics programmers alike.
-
-#### 31. Cube Field
-**Technique** -- Flying through an infinite grid of flat-shaded cubes; each cube z-fades into fog as the viewer position advances along z.
-**Heritage** -- Inspired by the Flash game "Cubefield" (2006), adapted as a demoscene fly-through.
+#### 31. Wireframe
+**Technique** -- 3D model rotation with back-face culling and Bresenham-drawn edges.
+**Heritage** -- The original mode of real-time 3D graphics, dating to Ivan Sutherland's Sketchpad (1963).
 
 #### 32. Wolfenstein
 **Technique** -- DDA raycasting against a 2D grid; per-column wall-slice height computed from ray distance, with simple texturing.
 **Heritage** -- John Carmack's algorithm in Wolfenstein 3D (1992) revolutionized real-time pseudo-3D for games.
 
-#### 33. Raymarcher
+#### 33. Klein Bottle
+**Technique** -- Figure-8 immersion of the Klein bottle parameterized over (u, v); 90×30 surface samples drawn with two-pass glow + bright dots, full 3D rotation.
+**Heritage** -- The Klein bottle (Felix Klein, 1882) is a non-orientable closed surface that cannot be embedded in 3D space without self-intersection -- a topology curiosity that has fascinated mathematicians and graphics programmers alike.
+
+#### 34. Raymarcher
 **Technique** -- Sphere-tracing signed distance fields with smooth-min unions; Phong shading + checker floor + distance fog.
 **Heritage** -- SDF raymarching was pioneered by demosceners (notably Inigo Quilez) for stunning 4KB intros.
-
-#### 34. Terrain
-**Technique** -- Heightmap flyover via column-based raycasting (the "Voxel Space" algorithm).
-**Heritage** -- Inspired by the Comanche engine (NovaLogic, 1992), which rendered voxel landscapes in real-time on 386 PCs.
 
 #### 35. Voxel Landscape
 **Technique** -- For each screen column, walk the heightmap from far to near, painting upward to a maximum projected height -- the same algorithm Comanche used.
@@ -244,9 +245,9 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- For each pixel, find the nearest seed point and color by its index, partitioning the plane into convex cells.
 **Heritage** -- Named after Georgy Voronoy (1908); appears in domains from cell biology to airport coverage.
 
-#### 43. Reaction-Diffusion
-**Technique** -- Gray-Scott model: two chemicals `u` and `v` diffuse and react with parameters (F, k); spots, stripes, and labyrinths emerge spontaneously.
-**Heritage** -- Alan Turing proposed reaction-diffusion as the basis of biological morphogenesis in 1952.
+#### 43. Cellular Automata
+**Technique** -- Brian's Brain: a 3-state CA (off / on / dying) with neighbor-count transition rules, producing chaotic gliders and oscillators.
+**Heritage** -- A variation on the cellular-automaton framework pioneered by John von Neumann.
 
 #### 44. Fluid Simulation
 **Technique** -- Jos Stam's stable-fluids method: diffuse, advect with semi-Lagrangian backtrace, then project to enforce divergence-free velocity.
@@ -256,9 +257,9 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Verlet integration of point masses connected by distance constraints, iterated for stability; pinned vertices, gravity, and wind drive motion.
 **Heritage** -- Method popularized by Thomas Jakobsen in Hitman: Codename 47 (2001).
 
-#### 46. Water
-**Technique** -- 2D height field where each cell averages its four neighbors and dampens, producing expanding wave fronts when disturbed.
-**Heritage** -- A classic 1990s DOS effect.
+#### 46. Reaction-Diffusion
+**Technique** -- Gray-Scott model: two chemicals `u` and `v` diffuse and react with parameters (F, k); spots, stripes, and labyrinths emerge spontaneously.
+**Heritage** -- Alan Turing proposed reaction-diffusion as the basis of biological morphogenesis in 1952.
 
 #### 47. Fountain
 **Technique** -- Particle system with gravity, randomized initial velocity, and lifetime-based color/alpha fade.
@@ -268,9 +269,9 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Three local rules -- separation, alignment, cohesion -- applied to each agent based on neighbors within a radius; emergent flocking from local interactions.
 **Heritage** -- Craig Reynolds' 1986 algorithm.
 
-#### 49. Cellular Automata
-**Technique** -- Brian's Brain: a 3-state CA (off / on / dying) with neighbor-count transition rules, producing chaotic gliders and oscillators.
-**Heritage** -- A variation on the cellular-automaton framework pioneered by John von Neumann.
+#### 49. Water
+**Technique** -- 2D height field where each cell averages its four neighbors and dampens, producing expanding wave fronts when a raindrop disturbs it; the surface is shaded by its slope, as if lit from one side.
+**Heritage** -- A classic 1990s DOS effect.
 
 #### 50. Game of Life
 **Technique** -- Conway's 2-state CA: a cell lives if it has 2-3 living neighbors; dead cells with exactly 3 living neighbors are born.
@@ -286,13 +287,13 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Layered parallax raindrops with depth-based velocity; splash particles spawn on impact; lightning events trigger a full-screen flash.
 **Heritage** -- Combines particle systems, parallax scrolling, and procedural flash events.
 
-#### 53. Snowfall
-**Technique** -- Three depth layers of drifting flakes with wind-modulated horizontal velocity.
-**Heritage** -- Parallax-by-layer is a 1980s arcade trick, here applied to atmospheric particles.
-
-#### 54. Parallax Landscape
+#### 53. Parallax Landscape
 **Technique** -- Multiple silhouette layers scrolled at different speeds against a procedural sunset gradient.
 **Heritage** -- Parallax scrolling was popularized in arcade games like Moon Patrol (1982) and became a hallmark of 16-bit-era platformers.
+
+#### 54. Snowfall
+**Technique** -- Three depth layers of drifting flakes with wind-modulated horizontal velocity.
+**Heritage** -- Parallax-by-layer is a 1980s arcade trick, here applied to atmospheric particles.
 
 #### 55. L-System Trees
 **Technique** -- String rewriting with branch-stack push/pop, then turtle-graphics interpretation to render the tree; randomized parameters per show.
@@ -329,11 +330,11 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Heritage** -- Spirograph toy invented by Denys Fisher in 1965.
 
 #### 63. Flow Field
-**Technique** -- Particles advect through a Perlin-noise-derived 2D vector field, leaving colored trails.
+**Technique** -- Particles advect through a 2D vector field built from layered, slowly drifting sine waves, leaving colored trails; each particle respawns after a short life so the field stays evenly populated.
 **Heritage** -- Popularized by generative artists like Tyler Hobbs in modern creative coding.
 
 #### 64. Pixel Sort
-**Technique** -- Per-row pixel-run extraction by brightness threshold, then sorted in place to create digital streak artifacts.
+**Technique** -- A noisy source image is divided into drifting regions by a smooth threshold field; within those regions each row's run of pixels is sorted by brightness in place, turning the noise into digital streaks.
 **Heritage** -- Glitch art technique popularized by Kim Asendorf around 2012.
 
 #### 65. Matrix
@@ -404,7 +405,7 @@ pub trait Effect {
 }
 ```
 
-The pixel buffer is a flat array of RGB tuples rendered to the terminal using Unicode half-block characters (`\u{2580}`), giving each character cell two vertical pixels. Effects are sequenced with crossfade transitions.
+The pixel buffer is a flat array of RGB tuples rendered to the terminal using Unicode half-block characters (`\u{2580}`), giving each character cell two vertical pixels. Effects are sequenced with transitions between them (fade, dissolve, wipes, iris, pixelate and scattered blocks). Effects that compute every pixel independently render their rows on several threads.
 
 The running order lives in `src/scenes.rs`. `cargo test` runs every effect at a range of terminal sizes, down to a few cells, to catch panics, and checks that the effect count quoted in this README matches the code.
 

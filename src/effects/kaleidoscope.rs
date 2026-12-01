@@ -44,7 +44,7 @@ impl Effect for Kaleidoscope {
         let num_segments = self.segments.round().max(2.0) as u32;
         let segment_angle = PI * 2.0 / num_segments as f64;
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             for x in 0..w {
                 let dx = x as f64 - cx;
                 let dy = y as f64 - cy;
@@ -97,10 +97,9 @@ impl Effect for Kaleidoscope {
 
                 let (cr, cg, cb) = hsv_to_rgb(hue.abs(), sat.clamp(0.0, 1.0), brightness);
 
-                let idx = (y * w + x) as usize;
-                pixels[idx] = (cr, cg, cb);
+                row[x as usize] = (cr, cg, cb);
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

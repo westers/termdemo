@@ -240,6 +240,7 @@ fn fill_triangle_additive(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_line_additive(
     pixels: &mut [(u8, u8, u8)],
     w: u32,

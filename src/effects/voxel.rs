@@ -62,12 +62,9 @@ impl VoxelLandscape {
             }
         }
 
-        for y in 0..size {
-            for x in 0..size {
-                let mut h = 0.0;
-                for o in 0..4 {
-                    h += x_table[x][o] * y_table[y][o];
-                }
+        for (y, y_row) in y_table.iter().enumerate() {
+            for (x, x_row) in x_table.iter().enumerate() {
+                let h: f64 = x_row.iter().zip(y_row).map(|(a, b)| a * b).sum();
                 self.heightmap[y * size + x] = h * 0.5 + 0.5; // normalize to 0–1
             }
         }

@@ -202,7 +202,7 @@ impl Effect for Raymarcher {
             3.0 * (t * 0.5).cos(),
         ];
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
             let ny = -(y as f64 / hf * 2.0 - 1.0);
             for x in 0..w {
                 let nx = (x as f64 / wf * 2.0 - 1.0) * aspect;
@@ -270,15 +270,13 @@ impl Effect for Raymarcher {
                     ];
                 }
 
-                let idx = (y * w + x) as usize;
-
                 if hit_mat == 255 {
                     // Sky gradient
                     let sky_t = (ny * 0.5 + 0.5).clamp(0.0, 1.0);
                     let r = (30.0 + sky_t * 50.0) as u8;
                     let g = (20.0 + sky_t * 40.0) as u8;
                     let b = (50.0 + sky_t * 100.0) as u8;
-                    pixels[idx] = (r, g, b);
+                    row[x as usize] = (r, g, b);
                     continue;
                 }
 
@@ -330,13 +328,13 @@ impl Effect for Raymarcher {
                 let g = ((mg * light + spec) * (1.0 - fog) + 0.08 * fog).clamp(0.0, 1.0);
                 let b = ((mb * light + spec * 0.5) * (1.0 - fog) + 0.2 * fog).clamp(0.0, 1.0);
 
-                pixels[idx] = (
+                row[x as usize] = (
                     (r * 255.0) as u8,
                     (g * 255.0) as u8,
                     (b * 255.0) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

@@ -207,6 +207,7 @@ impl Effect for Apollonian {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_ring(
     pixels: &mut [(u8, u8, u8)],
     w: u32,

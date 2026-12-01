@@ -55,16 +55,15 @@ impl Effect for Aurora {
             (0.9, 0.3, 0.6, 0.5, 2.0, 5.0, 0.40),    // pink
         ];
 
-        for y in 0..h {
+        crate::parallel::par_rows(pixels, w as usize, |y, row| {
+            let y = y as u32;
             let yf = y as f64 / hf;
             for x in 0..w {
                 let xf = x as f64 / wf;
-                let idx = (y * w + x) as usize;
-
                 // Dark background with subtle navy gradient
-                let bg_r = (5.0 + 3.0 * (1.0 - yf)) as f64;
-                let bg_g = (8.0 + 5.0 * (1.0 - yf)) as f64;
-                let bg_b = (20.0 + 15.0 * (1.0 - yf)) as f64;
+                let bg_r = 5.0 + 3.0 * (1.0 - yf) ;
+                let bg_g = 8.0 + 5.0 * (1.0 - yf) ;
+                let bg_b = 20.0 + 15.0 * (1.0 - yf) ;
 
                 let mut r = bg_r;
                 let mut g = bg_g;
@@ -121,13 +120,13 @@ impl Effect for Aurora {
                     b += cb * alpha * 180.0;
                 }
 
-                pixels[idx] = (
+                row[x as usize] = (
                     (r.clamp(0.0, 255.0)) as u8,
                     (g.clamp(0.0, 255.0)) as u8,
                     (b.clamp(0.0, 255.0)) as u8,
                 );
             }
-        }
+        });
     }
 
     fn params(&self) -> Vec<ParamDesc> {

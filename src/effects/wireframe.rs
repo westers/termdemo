@@ -144,6 +144,7 @@ impl Effect for Wireframe {
 }
 
 /// Bresenham's line drawing algorithm
+#[allow(clippy::too_many_arguments)]
 fn draw_line(
     pixels: &mut [(u8, u8, u8)],
     w: u32,

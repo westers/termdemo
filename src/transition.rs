@@ -6,6 +6,27 @@ pub enum TransitionKind {
     Dissolve,
     WipeLeft,
     WipeDown,
+    /// The new scene opens as a growing circle from the centre.
+    Iris,
+    /// The old scene breaks into ever larger blocks, then the new one
+    /// sharpens out of them.
+    Pixelate,
+    /// The new scene appears tile by tile in a scattered order.
+    Blocks,
+}
+
+/// Largest block size, in pixels, at the midpoint of `Pixelate`.
+const PIXELATE_MAX_BLOCK: f64 = 14.0;
+/// Tile size, in pixels, for `Blocks`.
+const BLOCK_TILE: u32 = 8;
+
+/// Scattered but repeatable value in 0..1 for a tile position.
+fn tile_order(tx: u32, ty: u32) -> f64 {
+    let h = tx
+        .wrapping_mul(0x9E37_79B1)
+        .wrapping_add(ty.wrapping_mul(0x85EB_CA6B));
+    let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    ((h ^ (h >> 13)) & 0xFFFF) as f64 / 65536.0
 }
 
 fn lerp_color(a: (u8, u8, u8), b: (u8, u8, u8), t: f64) -> (u8, u8, u8) {
@@ -27,6 +48,9 @@ pub fn apply_transition(
 ) {
     let progress = progress.clamp(0.0, 1.0);
     let len = output.len().min(from.len()).min(to.len());
+    if width == 0 || len == 0 {
+        return;
+    }
 
     match kind {
         TransitionKind::Cut => {
@@ -69,6 +93,107 @@ pub fn apply_transition(
                 let y = (i as u32) / width;
                 output[i] = if y < threshold { to[i] } else { from[i] };
             }
+        }
+        TransitionKind::Iris => {
+            let cx = width as f64 / 2.0;
+            let cy = height as f64 / 2.0;
+            // Reaches the corners exactly when progress hits 1
+            let radius = (cx * cx + cy * cy).sqrt() * progress;
+            let radius_sq = radius * radius;
+            for i in 0..len {
+                let dx = (i as u32 % width) as f64 + 0.5 - cx;
+                let dy = (i as u32 / width) as f64 + 0.5 - cy;
+                output[i] = if dx * dx + dy * dy < radius_sq { to[i] } else { from[i] };
+            }
+        }
+        TransitionKind::Pixelate => {
+            // Block size rises to the midpoint and falls back to one pixel;
+            // the source switches from old to new at the midpoint, where
+            // the blocks are coarsest and the swap is least visible.
+            let coarseness = 1.0 - (progress * 2.0 - 1.0).abs();
+            let block = (1.0 + coarseness * (PIXELATE_MAX_BLOCK - 1.0)).round() as u32;
+            let source = if progress < 0.5 { from } else { to };
+            for i in 0..len {
+                let x = i as u32 % width;
+                let y = i as u32 / width;
+                // Sample the centre of the block this pixel falls in
+                let sx = (x / block * block + block / 2).min(width - 1);
+                let sy = (y / block * block + block / 2).min(height.saturating_sub(1));
+                let si = (sy * width + sx) as usize;
+                output[i] = if si < len { source[si] } else { source[i] };
+            }
+        }
+        TransitionKind::Blocks => {
+            for i in 0..len {
+                let tx = (i as u32 % width) / BLOCK_TILE;
+                let ty = (i as u32 / width) / BLOCK_TILE;
+                output[i] = if tile_order(tx, ty) < progress { to[i] } else { from[i] };
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KINDS: [TransitionKind; 8] = [
+        TransitionKind::Cut,
+        TransitionKind::Fade,
+        TransitionKind::Dissolve,
+        TransitionKind::WipeLeft,
+        TransitionKind::WipeDown,
+        TransitionKind::Iris,
+        TransitionKind::Pixelate,
+        TransitionKind::Blocks,
+    ];
+
+    fn run(kind: TransitionKind, width: u32, height: u32, progress: f64) -> Vec<(u8, u8, u8)> {
+        let len = (width * height) as usize;
+        let from = vec![(200, 10, 10); len];
+        let to = vec![(10, 10, 200); len];
+        let mut out = vec![(0, 0, 0); len];
+        apply_transition(kind, &from, &to, &mut out, width, height, progress);
+        out
+    }
+
+    /// Every transition must start on the old scene and end on the new one,
+    /// or the hand-over to normal rendering shows as a jump.
+    #[test]
+    fn starts_on_old_scene_and_ends_on_new() {
+        for kind in KINDS {
+            for (w, h) in [(1, 1), (1, 2), (7, 3), (80, 48), (33, 90)] {
+                let start = run(kind, w, h, 0.0);
+                assert!(
+                    start.iter().all(|&p| p == (200, 10, 10)),
+                    "{:?} at {}x{}: progress 0 is not the old scene",
+                    kind, w, h
+                );
+                let end = run(kind, w, h, 1.0);
+                assert!(
+                    end.iter().all(|&p| p == (10, 10, 200)),
+                    "{:?} at {}x{}: progress 1 is not the new scene",
+                    kind, w, h
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn midway_does_not_panic_at_any_size() {
+        for kind in KINDS {
+            for (w, h) in [(1, 1), (2, 1), (1, 9), (5, 5), (300, 4)] {
+                for step in 0..=20 {
+                    run(kind, w, h, step as f64 / 20.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn empty_buffers_are_a_no_op() {
+        for kind in KINDS {
+            apply_transition(kind, &[], &[], &mut [], 0, 0, 0.5);
         }
     }
 }

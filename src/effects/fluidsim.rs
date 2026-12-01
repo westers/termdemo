@@ -73,6 +73,7 @@ fn diffuse(gw: usize, gh: usize, b: i32, x: &mut [f64], x0: &[f64], diff: f64, d
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn advect(
     gw: usize,
     gh: usize,
