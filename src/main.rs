@@ -11,6 +11,7 @@ mod ui;
 use std::io;
 use std::time::Duration;
 
+use crossterm::cursor::Show;
 use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
@@ -108,6 +109,15 @@ fn main() -> io::Result<()> {
         eprintln!("termdemo: seed {}", s);
         s
     });
+
+    // Restore the terminal before printing a panic, otherwise the message is
+    // lost on the alternate screen and the shell is left in raw mode.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen, Show);
+        default_hook(info);
+    }));
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();

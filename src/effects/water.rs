@@ -57,6 +57,10 @@ impl Effect for Water {
         self.drop_accum += dt * self.drop_freq;
         while self.drop_accum >= 1.0 {
             self.drop_accum -= 1.0;
+            // Drops land at least 2 px from every edge; skip if there is no room.
+            if w < 5 || h < 5 {
+                continue;
+            }
             let dx = self.rng.gen_range(2..w - 2);
             let dy = self.rng.gen_range(2..h - 2);
             let strength = self.rng.gen_range(200.0..500.0);

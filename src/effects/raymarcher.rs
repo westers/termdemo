@@ -18,6 +18,13 @@ impl Raymarcher {
     }
 }
 
+const FLOOR_Y: f64 = -1.0;
+/// Nothing in the scene reaches above this height (pillars top out at 1.5).
+const SCENE_TOP_Y: f64 = 1.6;
+/// Radius around the origin containing every sphere (orbit 2.0 + radius 0.4
+/// + bob 0.2), before the smooth-union blend margin is added.
+const SPHERES_BOUND_R: f64 = 2.6;
+
 // SDF primitives
 fn sd_sphere(p: [f64; 3], r: f64) -> f64 {
     length(p) - r
@@ -56,44 +63,47 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 impl Raymarcher {
-    fn scene_sdf(&self, p: [f64; 3], t: f64) -> (f64, u8) {
-        // Ground plane
-        let d_plane = sd_plane(p, -1.0);
-
-        // Central sphere, bobbing up and down
-        let sphere_pos = [p[0], p[1] - 0.3 * (t * 1.5).sin(), p[2]];
-        let d_sphere = sd_sphere(sphere_pos, 0.8);
-
-        // Orbiting smaller spheres
+    /// Sphere centres for time `t`: the bobbing central sphere, then the
+    /// three orbiters. Computed once per frame; evaluating this trig inside
+    /// the SDF (called up to 64 times per pixel) dominated the frame time.
+    fn sphere_centers(t: f64) -> [[f64; 3]; 4] {
         let orbit_r = 2.0;
-        let s1 = [
-            p[0] - orbit_r * (t * 0.7).cos(),
-            p[1] - 0.2 * (t * 2.0).sin(),
-            p[2] - orbit_r * (t * 0.7).sin(),
-        ];
-        let d_s1 = sd_sphere(s1, 0.4);
+        let orbiter = |phase: f64, bob: f64| {
+            [
+                orbit_r * (t * 0.7 + phase).cos(),
+                0.2 * (t * 2.0 + bob).sin(),
+                orbit_r * (t * 0.7 + phase).sin(),
+            ]
+        };
+        [
+            [0.0, 0.3 * (t * 1.5).sin(), 0.0],
+            orbiter(0.0, 0.0),
+            orbiter(2.094, 1.0),
+            orbiter(4.189, 2.0),
+        ]
+    }
 
-        let s2 = [
-            p[0] - orbit_r * (t * 0.7 + 2.094).cos(),
-            p[1] - 0.2 * (t * 2.0 + 1.0).sin(),
-            p[2] - orbit_r * (t * 0.7 + 2.094).sin(),
-        ];
-        let d_s2 = sd_sphere(s2, 0.4);
-
-        let s3 = [
-            p[0] - orbit_r * (t * 0.7 + 4.189).cos(),
-            p[1] - 0.2 * (t * 2.0 + 2.0).sin(),
-            p[2] - orbit_r * (t * 0.7 + 4.189).sin(),
-        ];
-        let d_s3 = sd_sphere(s3, 0.4);
-
-        // Smooth union of all spheres
+    /// Distance to the spheres and pillars only (no floor), with material ID
+    /// (1=spheres, 2=boxes).
+    fn objects_sdf(&self, p: [f64; 3], c: &[[f64; 3]; 4]) -> (f64, u8) {
+        // Smooth union of all spheres. Far from the cluster a bounding
+        // sphere gives a safe lower bound and skips the four exact SDFs.
         let k = 0.5 * self.complexity;
-        let d_spheres = op_smooth_union(
-            d_sphere,
-            op_smooth_union(d_s1, op_smooth_union(d_s2, d_s3, k), k),
-            k,
-        );
+        let d_bound = length(p) - (SPHERES_BOUND_R + k);
+        let d_spheres = if d_bound > 1.0 {
+            d_bound
+        } else {
+            let rel = |c: &[f64; 3]| [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+            let d_sphere = sd_sphere(rel(&c[0]), 0.8);
+            let d_s1 = sd_sphere(rel(&c[1]), 0.4);
+            let d_s2 = sd_sphere(rel(&c[2]), 0.4);
+            let d_s3 = sd_sphere(rel(&c[3]), 0.4);
+            op_smooth_union(
+                d_sphere,
+                op_smooth_union(d_s1, op_smooth_union(d_s2, d_s3, k), k),
+                k,
+            )
+        };
 
         // Repeated box pillars (if complexity is high enough)
         let d_boxes = if self.complexity > 0.5 {
@@ -103,30 +113,32 @@ impl Raymarcher {
             f64::MAX
         };
 
-        // Combine: find closest object and material ID
-        let mut d = d_plane;
-        let mut mat = 0u8; // 0=floor, 1=spheres, 2=boxes
-
-        if d_spheres < d {
-            d = d_spheres;
-            mat = 1;
+        if d_boxes < d_spheres {
+            (d_boxes, 2)
+        } else {
+            (d_spheres, 1)
         }
-        if d_boxes < d {
-            d = d_boxes;
-            mat = 2;
-        }
-
-        (d, mat)
     }
 
-    fn calc_normal(&self, p: [f64; 3], t: f64) -> [f64; 3] {
+    /// Full scene including the floor (material 0).
+    fn scene_sdf(&self, p: [f64; 3], c: &[[f64; 3]; 4]) -> (f64, u8) {
+        let d_plane = sd_plane(p, FLOOR_Y);
+        let (d, mat) = self.objects_sdf(p, c);
+        if d_plane < d {
+            (d_plane, 0)
+        } else {
+            (d, mat)
+        }
+    }
+
+    fn calc_normal(&self, p: [f64; 3], c: &[[f64; 3]; 4]) -> [f64; 3] {
         let e = 0.001;
-        let (dx, _) = self.scene_sdf([p[0] + e, p[1], p[2]], t);
-        let (dxn, _) = self.scene_sdf([p[0] - e, p[1], p[2]], t);
-        let (dy, _) = self.scene_sdf([p[0], p[1] + e, p[2]], t);
-        let (dyn_, _) = self.scene_sdf([p[0], p[1] - e, p[2]], t);
-        let (dz, _) = self.scene_sdf([p[0], p[1], p[2] + e], t);
-        let (dzn, _) = self.scene_sdf([p[0], p[1], p[2] - e], t);
+        let (dx, _) = self.scene_sdf([p[0] + e, p[1], p[2]], c);
+        let (dxn, _) = self.scene_sdf([p[0] - e, p[1], p[2]], c);
+        let (dy, _) = self.scene_sdf([p[0], p[1] + e, p[2]], c);
+        let (dyn_, _) = self.scene_sdf([p[0], p[1] - e, p[2]], c);
+        let (dz, _) = self.scene_sdf([p[0], p[1], p[2] + e], c);
+        let (dzn, _) = self.scene_sdf([p[0], p[1], p[2] - e], c);
         normalize([dx - dxn, dy - dyn_, dz - dzn])
     }
 }
@@ -181,6 +193,8 @@ impl Effect for Raymarcher {
             right[0] * forward[1] - right[1] * forward[0],
         ];
 
+        let centers = Self::sphere_centers(t);
+
         // Light position
         let light_pos = [
             3.0 * (t * 0.5).sin(),
@@ -202,30 +216,58 @@ impl Effect for Raymarcher {
 
                 // Raymarch
                 let mut total_dist = 0.0;
-                let max_dist = 30.0;
+                let max_dist: f64 = 30.0;
                 let max_steps = 64;
                 let mut hit_mat = 255u8;
                 let mut hit_pos = cam_pos;
 
+                // The floor is intersected analytically: sphere-tracing
+                // toward a plane at a grazing angle converges very slowly
+                // and used to burn all 64 steps on most floor pixels.
+                let t_floor = if rd[1] < -1e-6 {
+                    (FLOOR_Y - cam_pos[1]) / rd[1]
+                } else {
+                    f64::INFINITY
+                };
+                let t_end = max_dist.min(t_floor);
+
                 for _ in 0..max_steps {
+                    if total_dist >= t_end {
+                        break;
+                    }
                     let p = [
                         cam_pos[0] + rd[0] * total_dist,
                         cam_pos[1] + rd[1] * total_dist,
                         cam_pos[2] + rd[2] * total_dist,
                     ];
 
-                    let (d, mat) = self.scene_sdf(p, t);
+                    // Heading upward above everything: only sky remains.
+                    if rd[1] >= 0.0 && p[1] > SCENE_TOP_Y {
+                        total_dist = f64::INFINITY;
+                        break;
+                    }
 
-                    if d < 0.001 {
+                    let (d, mat) = self.objects_sdf(p, &centers);
+
+                    // Hit threshold grows with distance: a far surface
+                    // covers less than a pixel per 0.001 units anyway.
+                    if d < 0.001 * (1.0 + total_dist) {
                         hit_mat = mat;
                         hit_pos = p;
                         break;
                     }
 
                     total_dist += d;
-                    if total_dist > max_dist {
-                        break;
-                    }
+                }
+
+                if hit_mat == 255 && total_dist.is_finite() && t_floor <= max_dist {
+                    hit_mat = 0;
+                    total_dist = t_floor;
+                    hit_pos = [
+                        cam_pos[0] + rd[0] * t_floor,
+                        FLOOR_Y,
+                        cam_pos[2] + rd[2] * t_floor,
+                    ];
                 }
 
                 let idx = (y * w + x) as usize;
@@ -241,7 +283,7 @@ impl Effect for Raymarcher {
                 }
 
                 // Compute normal and lighting
-                let normal = self.calc_normal(hit_pos, t);
+                let normal = self.calc_normal(hit_pos, &centers);
                 let light_dir = normalize([
                     light_pos[0] - hit_pos[0],
                     light_pos[1] - hit_pos[1],

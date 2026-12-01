@@ -4,6 +4,9 @@ use crate::framebuffer::PixelFramebuffer;
 use crate::input::{self, Action};
 use crate::sequencer::Sequencer;
 
+/// Key presses needed to sweep a parameter from min to max.
+const PARAM_STEPS: f64 = 40.0;
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode {
     AutoPlay,
@@ -75,8 +78,8 @@ impl App {
             }
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHold => self.sequencer.toggle_hold(),
-            Action::ParamUp => self.adjust_param(0.05),
-            Action::ParamDown => self.adjust_param(-0.05),
+            Action::ParamUp => self.adjust_param(1.0),
+            Action::ParamDown => self.adjust_param(-1.0),
             Action::ParamPrev => {
                 self.selected_param = self.selected_param.saturating_sub(1);
             }
@@ -100,14 +103,19 @@ impl App {
         self.sequencer.update(dt, &mut self.fb.pixels);
     }
 
-    fn adjust_param(&mut self, delta: f64) {
+    /// Move the selected parameter by one step in `direction` (+1.0 / -1.0).
+    /// A step is a fixed fraction of the parameter's range, so every
+    /// parameter takes the same number of key presses end to end.
+    fn adjust_param(&mut self, direction: f64) {
         if self.mode != Mode::Interactive {
             return;
         }
         if let Some(effect) = self.sequencer.current_effect_mut() {
             let params = effect.params();
             if let Some(param) = params.get(self.selected_param) {
-                let new_val = (param.value + delta).clamp(param.min, param.max);
+                let step = (param.max - param.min) / PARAM_STEPS;
+                let new_val =
+                    (param.value + direction * step).clamp(param.min, param.max);
                 let name = param.name.clone();
                 effect.set_param(&name, new_val);
             }

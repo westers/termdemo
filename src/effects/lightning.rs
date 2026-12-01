@@ -73,7 +73,7 @@ impl Lightning {
             cy += step_y;
 
             // Keep within bounds
-            cx = cx.clamp(2.0, width - 2.0);
+            cx = cx.clamp(2.0, (width - 2.0).max(2.0));
 
             segments.push(BoltSegment { x: cx, y: cy });
         }

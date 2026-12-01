@@ -62,6 +62,11 @@ impl Effect for Tunnel {
         let cy = h as f64 / 2.0;
         let max_dist = (cx * cx + cy * cy).sqrt();
         let tex = self.texture_scale;
+        let tau = std::f64::consts::TAU;
+        let pi = std::f64::consts::PI;
+        let u_freq = (8.0 * tex / tau).round().max(1.0) * tau;
+        // |sin| has period pi, so any whole multiple of pi is seamless.
+        let stripe_freq = (16.0 * tex / pi).round().max(1.0) * pi;
 
         for y in 0..h {
             for x in 0..w {
@@ -73,9 +78,11 @@ impl Effect for Tunnel {
                 let u = angle + t * self.speed * 0.1;
                 let v = distance - t * self.speed * 2.0;
 
-                // Texture: dual sine pattern
-                let tex_val = (u * 8.0 * tex).sin() * (v * 8.0 * tex).sin();
-                let stripe = ((u * 16.0 * tex).sin() * 0.3).abs();
+                // Texture: dual sine pattern. `u` wraps 0..1 around the
+                // circle, so the angular terms must complete a whole number
+                // of periods or a seam shows where the angle wraps.
+                let tex_val = (u * u_freq).sin() * (v * 8.0 * tex).sin();
+                let stripe = ((u * stripe_freq).sin() * 0.3).abs();
                 let pattern = (tex_val * 0.5 + 0.5) * 0.7 + stripe * 0.3;
 
                 // Shade by distance from center (edge = brighter)

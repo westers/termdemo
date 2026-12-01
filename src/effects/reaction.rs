@@ -22,8 +22,8 @@ impl ReactionDiffusion {
             grid_h: 0,
             u_grid: Vec::new(),
             v_grid: Vec::new(),
-            feed_rate: 0.035,
-            kill_rate: 0.065,
+            feed_rate: 0.055,
+            kill_rate: 0.062,
         }
     }
 
@@ -65,8 +65,10 @@ impl ReactionDiffusion {
             return;
         }
 
-        let du = 0.21;
-        let dv = 0.105;
+        // Diffusion rates for the normalised 3x3 Laplacian below (weights sum to 1).
+        // Lower values starve the reaction and the seed spots die out.
+        let du = 1.0;
+        let dv = 0.5;
         let dt = 1.0;
         let f = self.feed_rate;
         let k = self.kill_rate;
