@@ -37,6 +37,8 @@ cargo run --release -- --interactive
 | `-l`, `--list` | List all effects and exit |
 | `--seed <N>` | Seed for the per-effect randomisation (the seed in use is printed on exit) |
 | `--colors <MODE>` | `auto` (default), `truecolor`, or `256` for terminals without 24-bit colour |
+| `--pixels` | Draw real pixels instead of half-blocks. Needs a terminal with the kitty graphics protocol (kitty, Ghostty); exits with a message if the terminal lacks it |
+| `--scale <N>` | With `--pixels`: image pixels per half-block pixel, 1 to 8 (default: as many as fit in 640x400) |
 | `--fps <N>` | Frame rate cap, 10 to 120 (default 60); lower it if the terminal tears or lags on busy effects |
 | `-h`, `--help` | Show usage |
 | `-V`, `--version` | Show the version |
@@ -408,7 +410,7 @@ pub trait Effect {
 }
 ```
 
-The pixel buffer is a flat array of RGB tuples rendered to the terminal using Unicode half-block characters (`\u{2580}`), giving each character cell two vertical pixels. Effects are sequenced with transitions between them (fade, dissolve, wipes, iris, pixelate and scattered blocks). Effects that compute every pixel independently render their rows on several threads.
+The pixel buffer is a flat array of RGB tuples rendered to the terminal using Unicode half-block characters (`\u{2580}`), giving each character cell two vertical pixels. Effects are sequenced with transitions between them (fade, dissolve, wipes, iris, pixelate and scattered blocks). Effects that compute every pixel independently render their rows on several threads. With `--pixels` the same buffer is rendered at a higher resolution and sent as one image per frame through the kitty graphics protocol, which the terminal scales over the screen; the HUD is drawn as text on top.
 
 The running order lives in `src/scenes.rs`. `cargo test` runs every effect at a range of terminal sizes, down to a few cells, to catch panics, and checks that the effect count quoted in this README matches the code.
 

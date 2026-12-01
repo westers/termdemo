@@ -3,6 +3,7 @@ mod effect;
 mod effects;
 mod framebuffer;
 mod input;
+mod kitty;
 mod parallel;
 mod scene;
 mod scenes;
@@ -26,6 +27,7 @@ use ratatui::Terminal;
 
 use app::{App, Mode};
 use framebuffer::{ColorMode, HalfBlockWidget};
+use kitty::KittyOutput;
 use scene::Scene;
 use scenes::{build_scenes, find_scene};
 use sequencer::Sequencer;
@@ -44,6 +46,10 @@ Options:
       --seed <N>          Seed for the per-effect randomisation
       --colors <MODE>     auto (default), truecolor, or 256 for terminals
                           without 24-bit colour
+      --pixels            Draw real pixels instead of half-blocks, on terminals
+                          with the kitty graphics protocol (kitty, Ghostty)
+      --scale <N>         With --pixels: image pixels per half-block pixel,
+                          1 to 8 (default: as many as fit in 640x400)
       --fps <N>           Frame rate cap, 10 to 120 (default 60); lower it if
                           the terminal tears or lags on busy effects
   -h, --help              Print this help
@@ -100,6 +106,9 @@ struct Options {
     /// `None` means detect from the environment.
     colors: Option<ColorMode>,
     fps: f64,
+    pixels: bool,
+    /// `None` means choose from the terminal size.
+    scale: Option<u32>,
 }
 
 enum Command {
@@ -115,6 +124,8 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
         start: None,
         colors: None,
         fps: 60.0,
+        pixels: false,
+        scale: None,
     };
 
     let mut it = args.iter();
@@ -156,6 +167,21 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
                     }
                 };
             }
+            "--pixels" => opts.pixels = true,
+            "--scale" => {
+                let value = it.next().ok_or("--scale needs a value")?;
+                opts.scale = match value.parse::<u32>() {
+                    Ok(n) if (kitty::MIN_SCALE..=kitty::MAX_SCALE).contains(&n) => Some(n),
+                    _ => {
+                        return Err(format!(
+                            "--scale must be between {} and {}, got '{}'",
+                            kitty::MIN_SCALE,
+                            kitty::MAX_SCALE,
+                            value
+                        ))
+                    }
+                };
+            }
             "--fps" => {
                 let value = it.next().ok_or("--fps needs a value")?;
                 opts.fps = match value.parse::<u32>() {
@@ -169,6 +195,9 @@ fn parse_args(args: &[String], scenes: &[Scene]) -> Result<Command, String> {
             }
             other => return Err(format!("unknown option '{}'", other)),
         }
+    }
+    if opts.scale.is_some() && !opts.pixels {
+        return Err("--scale only applies with --pixels".to_string());
     }
     Ok(Command::Run(opts))
 }
@@ -215,18 +244,37 @@ fn run_in_terminal(scenes: Vec<Scene>, opts: &Options, seed: u64) -> io::Result<
     }));
 
     enable_raw_mode()?;
+    // The capability query has to happen before anything else reads input.
+    let mut kitty = if opts.pixels {
+        match KittyOutput::detect(&mut io::stdout()) {
+            Ok(output) => Some(output),
+            Err(err) => {
+                disable_raw_mode()?;
+                return Err(err);
+            }
+        }
+    } else {
+        None
+    };
+
     let mut writer = FrameWriter::new();
     execute!(writer, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(writer);
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
 
-    let result = run(&mut terminal, scenes, opts, seed);
+    let result = run(&mut terminal, scenes, opts, seed, kitty.as_mut());
 
+    if let Some(output) = kitty.as_mut() {
+        output.cleanup(terminal.backend_mut())?;
+    }
     disable_raw_mode()?;
     execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
     terminal.show_cursor()?;
 
+    if let Some(output) = &kitty {
+        eprintln!("termdemo: pixel frames were sent by {}", output.medium_name());
+    }
     result
 }
 
@@ -235,6 +283,7 @@ fn run(
     scenes: Vec<Scene>,
     opts: &Options,
     seed: u64,
+    mut kitty: Option<&mut KittyOutput>,
 ) -> io::Result<()> {
     let mode = if opts.interactive {
         Mode::Interactive
@@ -251,10 +300,18 @@ fn run(
     let mut app = App::new(seq, mode);
     let color_mode = opts.colors.unwrap_or_else(ColorMode::detect);
 
+    // Framebuffer pixels per half-block pixel: one, unless drawing an
+    // image, which the terminal scales to fill the screen whatever its size.
+    let pixels = kitty.is_some();
+    let scale_for = |cols: u32, rows: u32| match (pixels, opts.scale) {
+        (false, _) => 1,
+        (true, Some(scale)) => scale,
+        (true, None) => kitty::auto_scale(cols, rows),
+    };
+
     let size = terminal.size()?;
-    let fb_width = size.width as u32;
-    let fb_height = (size.height as u32) * 2;
-    app.init(fb_width, fb_height);
+    let scale = scale_for(size.width as u32, size.height as u32);
+    app.init(size.width as u32 * scale, size.height as u32 * 2 * scale);
 
     let target_frame = Duration::from_secs_f64(1.0 / opts.fps);
     // Whether the terminal answers the end-of-frame query (see below).
@@ -270,8 +327,9 @@ fn run(
 
         // Handle resize (guard against zero-size)
         let new_size = terminal.size()?;
-        let new_w = new_size.width as u32;
-        let new_h = (new_size.height as u32) * 2;
+        let scale = scale_for(new_size.width as u32, new_size.height as u32);
+        let new_w = new_size.width as u32 * scale;
+        let new_h = new_size.height as u32 * 2 * scale;
         if new_w > 0 && new_h > 0 && (new_w != app.fb.width || new_h != app.fb.height) {
             app.resize(new_w, new_h);
         }
@@ -285,21 +343,29 @@ fn run(
             // atomically; the rest at least receive it in one piece.
             HOLD_FRAME.store(true, Ordering::Relaxed);
             queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+            let half_blocks = kitty.is_none();
             let drawn = terminal.draw(|frame| {
                 let area = frame.size();
-                frame.render_widget(
-                    HalfBlockWidget {
-                        framebuffer: &app.fb,
-                        color_mode,
-                    },
-                    area,
-                );
+                if half_blocks {
+                    frame.render_widget(
+                        HalfBlockWidget {
+                            framebuffer: &app.fb,
+                            color_mode,
+                        },
+                        area,
+                    );
+                }
                 if show_hud {
                     frame.render_widget(HudWidget { app: &app }, area);
                 }
             });
             HOLD_FRAME.store(false, Ordering::Relaxed);
             drawn?;
+            if let Some(output) = kitty.as_deref_mut() {
+                // The image goes beneath the (otherwise empty) text layer,
+                // so the HUD still shows on top of it.
+                output.write_frame(terminal.backend_mut(), &app.fb, new_size.width, new_size.height)?;
+            }
             execute!(terminal.backend_mut(), EndSynchronizedUpdate)?;
 
             // A busy frame is several hundred kilobytes, more than many
