@@ -65,5 +65,6 @@ pub mod phong;
 pub mod chrome;
 pub mod attractor;
 pub mod apollonian;
+pub mod aquarium;
 pub mod wobbler;
 pub mod kleinbottle;

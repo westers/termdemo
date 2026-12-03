@@ -1,6 +1,7 @@
 //! The running order: every effect, its duration and its transition.
 
 use crate::effects::apollonian::Apollonian;
+use crate::effects::aquarium::Aquarium;
 use crate::effects::attractor::Attractor;
 use crate::effects::aurora::Aurora;
 use crate::effects::boids::Boids;
@@ -75,7 +76,7 @@ use crate::transition::TransitionKind;
 /// Text of the closing scroller. The leading number must equal the number
 /// of scenes; `tests::effect_counts_agree` checks it.
 pub const FINALE_TEXT: &str =
-    "69 EFFECTS IN YOUR TERMINAL *** TERMDEMO *** GREETS TO ALL DEMOSCENERS!   ";
+    "70 EFFECTS IN YOUR TERMINAL *** TERMDEMO *** GREETS TO ALL DEMOSCENERS!   ";
 
 pub fn build_scenes() -> Vec<Scene> {
     vec![
@@ -234,6 +235,9 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(GameOfLife::new()))
             .with_duration(14.0)
             .with_transition(TransitionKind::Blocks, 1.5),
+        Scene::new(Box::new(Aquarium::new()))
+            .with_duration(36.0)
+            .with_transition(TransitionKind::Dissolve, 2.0),
         // ACT 6 — Natural / Atmospheric
         Scene::new(Box::new(Aurora::new()))
             .with_duration(14.0)
