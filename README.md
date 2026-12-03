@@ -1,6 +1,6 @@
 # termdemo
 
-A love letter to the demoscene, running entirely in your terminal. 68 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU (the heaviest effects spread across CPU cores instead), and nothing to install beyond a terminal emulator.
+A love letter to the demoscene, running entirely in your terminal. 69 real-time visual effects rendered with Unicode half-block characters for square pixel output, paced at 60fps. No GPU (the heaviest effects spread across CPU cores instead), and nothing to install beyond a terminal emulator.
 
 ![Eight effects and the transitions between them](docs/demo.gif)
 
@@ -308,55 +308,59 @@ Each entry includes a **Technique** (what's being computed and how) and, where a
 **Technique** -- Glow halos via inverse-square-distance falloff around shape skeletons, composited over a procedural brick-wall texture, with subtle flicker and a broken-sign effect.
 **Heritage** -- Atmospheric neon-tube look from urban-noir film visuals.
 
+#### 57. Leviathan
+**Technique** -- A humpback and her calf swim under a moonlit sea, drawn only by the bioluminescence they stir up. The whales are a signed distance field (a variable-radius spine that trails along a figure-eight path, plus tapered-capsule fins and flukes) rasterised into a world-space light grid; a second grid remembers disturbed water and fades, so each tail beat leaves a glowing flukeprint. The surface is a ray-traced sum of travelling sine waves with Fresnel reflection of the sky, and it refracts both grids so the light below shimmers. Waves too small for a pixel are not drawn; their slopes are kept as a variance that widens the moon's glitter, which keeps the far sea stable at any resolution. Surfacing triggers a 3D particle spout whose droplets relight the water where they land.
+**Heritage** -- Original to termdemo.
+
 ### Act 7 -- Retro & Text
 
-#### 57. Lens
+#### 58. Lens
 **Technique** -- Per-pixel inverse displacement based on a circular spherical-distortion field, sampling a procedural source.
 **Heritage** -- Lens warps were demoscene flexes on real-time interpolation and texture mapping.
 
-#### 58. Bump Mapping
+#### 59. Bump Mapping
 **Technique** -- Per-pixel dot product of a procedural height-gradient normal with a moving light direction, faking surface detail without geometry.
 **Heritage** -- Introduced by Jim Blinn in 1978.
 
-#### 59. Sine Scroller
+#### 60. Sine Scroller
 **Technique** -- Bitmap-font glyphs blitted with per-character vertical sine displacement and per-row hue shift.
 **Heritage** -- Arguably the single most iconic demoscene effect, appearing in virtually every C64 and Amiga demo intro.
 
-#### 60. Oscilloscope
+#### 61. Oscilloscope
 **Technique** -- XY-mode trace into a phosphor-decay accumulation buffer (per-frame multiplicative fade).
 **Heritage** -- Recreates the green-phosphor look of analog CRT lab equipment from the 1960s-80s.
 
-#### 61. Pendulum Wave
+#### 62. Pendulum Wave
 **Technique** -- A row of pendulums with linearly increasing periods, each at `θ = θ₀ cos(ω_i t)`; collective drift creates traveling waves.
 **Heritage** -- Real-world pendulum-wave machines used in physics demonstrations.
 
-#### 62. Spirograph
+#### 63. Spirograph
 **Technique** -- Hypotrochoid parametric equations from a point on a circle rolling inside another; integrated into a fading trail.
 **Heritage** -- Spirograph toy invented by Denys Fisher in 1965.
 
-#### 63. Flow Field
+#### 64. Flow Field
 **Technique** -- Particles advect through a 2D vector field built from layered, slowly drifting sine waves, leaving colored trails; each particle respawns after a short life so the field stays evenly populated.
 **Heritage** -- Popularized by generative artists like Tyler Hobbs in modern creative coding.
 
-#### 64. Pixel Sort
+#### 65. Pixel Sort
 **Technique** -- A noisy source image is divided into drifting regions by a smooth threshold field; within those regions each row's run of pixels is sorted by brightness in place, turning the noise into digital streaks.
 **Heritage** -- Glitch art technique popularized by Kim Asendorf around 2012.
 
-#### 65. Matrix
+#### 66. Matrix
 **Technique** -- Column-based digital rain: each column has its own scroll speed and lead-character brightness, with random katakana glyphs.
 **Heritage** -- The "digital rain" of The Matrix (1999), itself inspired by the cascading katakana of Ghost in the Shell.
 
-#### 66. Wobbler
+#### 67. Wobbler
 **Technique** -- Bilinear sampling of a procedural source bitmap with two-octave sine displacement on x and y, plus a breathing zoom around screen center.
 **Heritage** -- The Amiga "rubber stretch" effect -- distorting a static picture with sinusoidal warps -- was a recurring 1990s flex on real-time addressing tricks.
 
 ### Finale
 
-#### 67. Fireworks
+#### 68. Fireworks
 **Technique** -- Two-phase particle system: launch (gravity-affected upward) → burst (radial spawn with color-graded fade).
 **Heritage** -- Combines projectile physics with radial explosion patterns, a perennial demo finale.
 
-#### 68. Scroller
+#### 69. Scroller
 **Technique** -- Smooth horizontal scroll of a font8x8 bitmap with optional per-glyph vertical sine-wave displacement.
 **Heritage** -- The bread-and-butter of every demo since the 1980s, used to deliver the traditional sign-off greetings.
 

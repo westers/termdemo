@@ -31,6 +31,7 @@ use crate::effects::kefrensbars::KefrensBars;
 use crate::effects::kleinbottle::KleinBottle;
 use crate::effects::lavalamp::LavaLamp;
 use crate::effects::lens::Lens;
+use crate::effects::leviathan::Leviathan;
 use crate::effects::lightning::Lightning;
 use crate::effects::lissajous::Lissajous3D;
 use crate::effects::lsystem::LSystem;
@@ -74,7 +75,7 @@ use crate::transition::TransitionKind;
 /// Text of the closing scroller. The leading number must equal the number
 /// of scenes; `tests::effect_counts_agree` checks it.
 pub const FINALE_TEXT: &str =
-    "68 EFFECTS IN YOUR TERMINAL *** TERMDEMO *** GREETS TO ALL DEMOSCENERS!   ";
+    "69 EFFECTS IN YOUR TERMINAL *** TERMDEMO *** GREETS TO ALL DEMOSCENERS!   ";
 
 pub fn build_scenes() -> Vec<Scene> {
     vec![
@@ -252,6 +253,9 @@ pub fn build_scenes() -> Vec<Scene> {
         Scene::new(Box::new(Neon::new()))
             .with_duration(12.0)
             .with_transition(TransitionKind::Fade, 1.5),
+        Scene::new(Box::new(Leviathan::new()))
+            .with_duration(22.0)
+            .with_transition(TransitionKind::Fade, 2.5),
         // ACT 7 — Retro / Text
         Scene::new(Box::new(Lens::new()))
             .with_duration(12.0)
